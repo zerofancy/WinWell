@@ -61,6 +61,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -104,13 +105,21 @@ fun SettingsWindow(
         size = DpSize(1080.dp, 700.dp),
         position = WindowPosition(Alignment.Center),
     )
+    val windowIconPainter = remember {
+        BitmapPainter(WinWellIconPainter.renderAwtImage(256).toComposeImageBitmap())
+    }
 
     Window(
         onCloseRequest = onCloseRequest,
         state = windowState,
         title = "WinWell · 随机壁纸与视觉合成",
-        icon = WinWellIconPainter,
+        icon = windowIconPainter,
     ) {
+        LaunchedEffect(window) {
+            window.iconImages = listOf(16, 24, 32, 48, 64, 128, 256).map {
+                WinWellIconPainter.renderAwtImage(it)
+            }
+        }
         WinWellTheme {
             SettingsContent(state = state, controller = controller)
         }

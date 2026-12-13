@@ -39,8 +39,13 @@ compose.desktop {
     application {
         mainClass = "com.winwell.MainKt"
 
-        buildTypes.release.aot {
-            mode = AotMode.AppCdsAuto
+        buildTypes.release {
+            proguard {
+                isEnabled.set(false)
+            }
+            aot {
+                mode = AotMode.AppCdsAuto
+            }
         }
 
         nativeDistributions {
@@ -50,8 +55,13 @@ compose.desktop {
             description = "Windows random wallpaper switcher with blurred background fill"
             vendor = "WinWell"
 
+            modules("java.desktop", "java.logging", "java.management", "jdk.unsupported", "jdk.charsets", "jdk.localedata")
+
             windows {
+                menu = true
+                shortcut = true
                 menuGroup = "WinWell"
+                iconFile.set(project.file("icon.ico"))
                 perUserInstall = true
                 upgradeUuid = "8d3e4f2a-91b6-4c8d-a2e5-7f1b3c9e0d41"
             }

@@ -1,10 +1,20 @@
 package com.winwell.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.window.ApplicationScope
-import androidx.compose.ui.window.Tray
-import androidx.compose.ui.window.rememberTrayState
 import com.winwell.core.WinWellState
+import com.winwell.win32.TrayMenuEntry
+import com.winwell.win32.WindowsNativeMenu
+import java.awt.SystemTray
+import java.awt.TrayIcon
+import java.awt.event.MouseAdapter
+import java.awt.event.MouseEvent
+import javax.swing.SwingUtilities
 
 @Composable
 fun ApplicationScope.WinWellTray(
@@ -16,7 +26,14 @@ fun ApplicationScope.WinWellTray(
     onOpenCurrentInExplorer: () -> Unit,
     onExit: () -> Unit,
 ) {
-    val trayState = rememberTrayState()
+    val latestState by rememberUpdatedState(state)
+    val latestOpenSettings by rememberUpdatedState(onOpenSettings)
+    val latestNext by rememberUpdatedState(onNext)
+    val latestPrevious by rememberUpdatedState(onPrevious)
+    val latestTogglePause by rememberUpdatedState(onTogglePause)
+    val latestOpenExplorer by rememberUpdatedState(onOpenCurrentInExplorer)
+    val latestExit by rememberUpdatedState(onExit)
+
     val tooltip = buildString {
         append("WinWell 随机壁纸")
         val name = state.primaryCurrentImage?.fileName?.toString()
@@ -26,35 +43,78 @@ fun ApplicationScope.WinWellTray(
         }
     }
 
-    Tray(
-        state = trayState,
-        icon = WinWellIconPainter,
-        tooltip = tooltip,
-        onAction = onOpenSettings,
-    ) {
-        Item(text = "打开设置与预览", onClick = onOpenSettings)
-        Separator()
-        Item(
-            text = "下一张壁纸",
-            enabled = state.totalImageCount > 0 && !state.isSwitching,
-            onClick = onNext,
-        )
-        Item(
-            text = "上一张壁纸",
-            enabled = state.canGoPrevious && !state.isSwitching,
-            onClick = onPrevious,
-        )
-        Item(
-            text = if (state.isPaused) "继续自动切换" else "暂停自动切换",
-            onClick = onTogglePause,
-        )
-        Separator()
-        Item(
-            text = "在资源管理器中查看当前原图",
-            enabled = state.primaryCurrentImage != null,
-            onClick = onOpenCurrentInExplorer,
-        )
-        Separator()
-        Item(text = "退出 WinWell", onClick = onExit)
+    val trayIcon = remember {
+        if (!SystemTray.isSupported()) {
+            null
+        } else {
+            TrayIcon(WinWellIconPainter.renderAwtImage(64), "WinWell 随机壁纸").apply {
+                isImageAutoSize = true
+                addMouseListener(
+                    object : MouseAdapter() {
+                        override fun mouseClicked(e: MouseEvent) {
+                            if (SwingUtilities.isLeftMouseButton(e)) {
+                                SwingUtilities.invokeLater { latestOpenSettings() }
+                            }
+                        }
+
+                        override fun mouseReleased(e: MouseEvent) {
+                            if (SwingUtilities.isRightMouseButton(e) || e.isPopupTrigger) {
+                                val s = latestState
+                                WindowsNativeMenu.showPopupMenu(
+                                    listOf(
+                                        TrayMenuEntry.Action(
+                                            label = "打开设置与预览",
+                                            onClick = { SwingUtilities.invokeLater { latestOpenSettings() } },
+                                        ),
+                                        TrayMenuEntry.Separator,
+                                        TrayMenuEntry.Action(
+                                            label = "下一张壁纸",
+                                            enabled = s.totalImageCount > 0 && !s.isSwitching,
+                                            onClick = { latestNext() },
+                                        ),
+                                        TrayMenuEntry.Action(
+                                            label = "上一张壁纸",
+                                            enabled = s.canGoPrevious && !s.isSwitching,
+                                            onClick = { latestPrevious() },
+                                        ),
+                                        TrayMenuEntry.Action(
+                                            label = if (s.isPaused) "继续自动切换" else "暂停自动切换",
+                                            onClick = { latestTogglePause() },
+                                        ),
+                                        TrayMenuEntry.Separator,
+                                        TrayMenuEntry.Action(
+                                            label = "在资源管理器中查看当前原图",
+                                            enabled = s.primaryCurrentImage != null,
+                                            onClick = { latestOpenExplorer() },
+                                        ),
+                                        TrayMenuEntry.Separator,
+                                        TrayMenuEntry.Action(
+                                            label = "退出 WinWell",
+                                            onClick = { SwingUtilities.invokeLater { latestExit() } },
+                                        ),
+                                    ),
+                                )
+                            }
+                        }
+                    },
+                )
+            }
+        }
+    }
+
+    LaunchedEffect(tooltip, trayIcon) {
+        trayIcon?.toolTip = tooltip
+    }
+
+    DisposableEffect(trayIcon) {
+        val tray = if (trayIcon != null && SystemTray.isSupported()) SystemTray.getSystemTray() else null
+        if (tray != null && trayIcon != null) {
+            runCatching { tray.add(trayIcon) }
+        }
+        onDispose {
+            if (tray != null && trayIcon != null) {
+                runCatching { tray.remove(trayIcon) }
+            }
+        }
     }
 }
