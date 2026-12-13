@@ -53,6 +53,7 @@ class WallpaperController(
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val switchMutex = Mutex()
+    private val configSaveMutex = Mutex()
     private val queue = ShuffleQueue()
 
     // Per-monitor double-buffer toggle ("a" / "b") so Windows always detects a new file path and triggers fade animation.
@@ -267,7 +268,14 @@ class WallpaperController(
         val sanitized = newConfig.sanitized()
         _state.update { it.copy(config = sanitized) }
         scope.launch(Dispatchers.IO) {
-            runCatching { configStore.save(sanitized) }
+            configSaveMutex.withLock {
+                // Always write the latest state config so rapid slider updates never persist stale values out of order.
+                val latest = _state.value.config.sanitized()
+                runCatching { configStore.save(latest) }
+                    .onFailure { e ->
+                        System.err.println("[WinWell] Failed to save config.json: ${e.message}")
+                    }
+            }
         }
     }
 
@@ -472,6 +480,7 @@ class WallpaperController(
     }
 
     override fun close() {
+        runCatching { configStore.save(_state.value.config.sanitized()) }
         imageRepository.stopWatching()
         timerJob?.cancel()
         preRenderJob?.cancel()

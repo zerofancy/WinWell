@@ -8,11 +8,21 @@ import java.nio.file.Paths
 import java.nio.file.StandardCopyOption
 
 class ConfigStore(
-    val appDataDir: Path = defaultAppDataDir(),
+    val configDir: Path = defaultConfigDir(),
+    val cacheDir: Path = defaultCacheDir(),
 ) {
-    val configFile: Path = appDataDir.resolve("config.json")
-    val cacheDir: Path = appDataDir.resolve("cache")
-    val lockFile: Path = appDataDir.resolve("winwell.lock")
+    /**
+     * Convenience constructor for tests that isolate all files under a single temp directory.
+     */
+    constructor(baseDir: Path) : this(
+        configDir = baseDir,
+        cacheDir = baseDir.resolve("cache"),
+    )
+
+    val configFile: Path = configDir.resolve("config.json")
+    val lockFile: Path = cacheDir.resolve("winwell.lock")
+
+    private val saveLock = Any()
 
     private val json = Json {
         prettyPrint = true
@@ -21,11 +31,12 @@ class ConfigStore(
     }
 
     init {
-        Files.createDirectories(appDataDir)
+        Files.createDirectories(configDir)
         Files.createDirectories(cacheDir)
+        migrateLegacyConfigIfNeeded()
     }
 
-    fun load(): AppConfig {
+    fun load(): AppConfig = synchronized(saveLock) {
         if (!Files.exists(configFile)) {
             return AppConfig()
         }
@@ -35,17 +46,17 @@ class ConfigStore(
         } catch (e: Exception) {
             System.err.println("[WinWell] Failed to parse config.json, falling back to defaults: ${e.message}")
             runCatching {
-                val backup = appDataDir.resolve("config.corrupt.${System.currentTimeMillis()}.json")
+                val backup = configDir.resolve("config.corrupt.${System.currentTimeMillis()}.json")
                 Files.copy(configFile, backup, StandardCopyOption.REPLACE_EXISTING)
             }
             AppConfig()
         }
     }
 
-    fun save(config: AppConfig) {
+    fun save(config: AppConfig) = synchronized(saveLock) {
         val sanitized = config.sanitized()
-        Files.createDirectories(appDataDir)
-        val tmpFile = appDataDir.resolve("config.json.tmp")
+        Files.createDirectories(configDir)
+        val tmpFile = configDir.resolve("config.json.tmp")
         Files.writeString(tmpFile, json.encodeToString(sanitized))
         try {
             Files.move(tmpFile, configFile, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
@@ -54,13 +65,42 @@ class ConfigStore(
         }
     }
 
+    private fun migrateLegacyConfigIfNeeded() {
+        if (Files.exists(configFile)) return
+        val localAppData = System.getenv("LOCALAPPDATA") ?: return
+        val legacyFile = Paths.get(localAppData, "WinWell", "config.json")
+        if (legacyFile != configFile && Files.exists(legacyFile)) {
+            runCatching {
+                Files.copy(legacyFile, configFile, StandardCopyOption.REPLACE_EXISTING)
+            }
+        }
+    }
+
     companion object {
-        fun defaultAppDataDir(): Path {
-            val localAppData = System.getenv("LOCALAPPDATA")
-            return if (!localAppData.isNullOrBlank()) {
-                Paths.get(localAppData, "WinWell")
+        /**
+         * Stores persistent user configuration under %APPDATA%\WinWell (Roaming),
+         * completely separate from the MSI install directory (%LOCALAPPDATA%\WinWell)
+         * so uninstalling or upgrading never wipes user settings.
+         */
+        fun defaultConfigDir(): Path {
+            val appData = System.getenv("APPDATA")
+            return if (!appData.isNullOrBlank()) {
+                Paths.get(appData, "WinWell")
             } else {
                 Paths.get(System.getProperty("user.home"), ".winwell")
+            }
+        }
+
+        /**
+         * Stores ephemeral rendered wallpaper cache and instance lock under %LOCALAPPDATA%\WinWellCache,
+         * also isolated from the MSI install directory.
+         */
+        fun defaultCacheDir(): Path {
+            val localAppData = System.getenv("LOCALAPPDATA")
+            return if (!localAppData.isNullOrBlank()) {
+                Paths.get(localAppData, "WinWellCache")
+            } else {
+                Paths.get(System.getProperty("user.home"), ".winwell", "cache")
             }
         }
     }

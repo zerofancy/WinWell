@@ -47,4 +47,32 @@ class ConfigStoreTest {
             tempDir.toFile().deleteRecursively()
         }
     }
+
+    @Test
+    fun `concurrent saves do not corrupt config file`() {
+        val tempDir = Files.createTempDirectory("winwell-config-concurrent")
+        try {
+            val store = ConfigStore(tempDir)
+            val threads = (1..8).map { idx ->
+                Thread {
+                    repeat(20) { step ->
+                        store.save(
+                            AppConfig(
+                                folders = listOf("C:\\Pics\\Dir$idx"),
+                                intervalMinutes = step + 1,
+                                renderParams = RenderParams(blurSigma = (step * 5).toFloat()),
+                            ),
+                        )
+                    }
+                }
+            }
+            threads.forEach { it.start() }
+            threads.forEach { it.join() }
+
+            val loaded = store.load()
+            assertEquals(1, loaded.folders.size)
+        } finally {
+            tempDir.toFile().deleteRecursively()
+        }
+    }
 }
