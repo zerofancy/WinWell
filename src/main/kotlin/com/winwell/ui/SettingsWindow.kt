@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.SystemUpdateAlt
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -51,6 +52,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -73,6 +75,7 @@ import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.rememberWindowState
 import com.winwell.config.MultiMonitorMode
 import com.winwell.config.RenderParams
+import com.winwell.core.AppBuildInfo
 import com.winwell.core.WallpaperController
 import com.winwell.core.WinWellState
 import com.winwell.render.WallpaperRenderer
@@ -87,8 +90,13 @@ import org.jetbrains.skia.Image as SkiaImage
 import org.jetbrains.skia.Paint as SkiaPaint
 import org.jetbrains.skia.Rect as SkiaRect
 import org.jetbrains.skia.Surface as SkiaSurface
+import top.ntutn.updater.UpdateCheckResult
+import top.ntutn.updater.compose.UpdateUiState
+import java.awt.KeyboardFocusManager
+import java.beans.PropertyChangeListener
 import java.nio.file.Files
 import java.nio.file.Path
+import javax.swing.SwingUtilities
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -97,6 +105,7 @@ fun SettingsWindow(
     visible: Boolean,
     state: WinWellState,
     controller: WallpaperController,
+    updater: WinWellUpdaterHandle? = null,
     onCloseRequest: () -> Unit,
 ) {
     if (!visible) return
@@ -115,13 +124,26 @@ fun SettingsWindow(
         title = "WinWell · 随机壁纸与视觉合成",
         icon = windowIconPainter,
     ) {
+        var foreground by remember { mutableStateOf(true) }
+        DisposableEffect(window) {
+            val manager = KeyboardFocusManager.getCurrentKeyboardFocusManager()
+            val listener = PropertyChangeListener {
+                SwingUtilities.invokeLater {
+                    foreground = generateSequence(manager.activeWindow) { it.owner }.any { it == window }
+                }
+            }
+            manager.addPropertyChangeListener("activeWindow", listener)
+            onDispose { manager.removePropertyChangeListener("activeWindow", listener) }
+        }
+
         LaunchedEffect(window) {
             window.iconImages = listOf(16, 24, 32, 48, 64, 128, 256).map {
                 WinWellIconPainter.renderAwtImage(it)
             }
         }
         WinWellTheme {
-            SettingsContent(state = state, controller = controller)
+            SettingsContent(state = state, controller = controller, updater = updater)
+            WinWellUpdateHost(updater = updater, foreground = foreground)
         }
     }
 }
@@ -130,6 +152,7 @@ fun SettingsWindow(
 private fun SettingsContent(
     state: WinWellState,
     controller: WallpaperController,
+    updater: WinWellUpdaterHandle?,
 ) {
     val coroutineScope = rememberCoroutineScope()
     var draftParams by remember { mutableStateOf(state.config.renderParams) }
@@ -203,6 +226,8 @@ private fun SettingsContent(
                     onMultiMonitorModeChange = controller::setMultiMonitorMode,
                     onStartupChange = controller::setLaunchAtStartup,
                 )
+
+                AppUpdateSection(updater = updater)
             }
 
             // Right live preview & quick controls panel
@@ -556,6 +581,54 @@ private fun ScheduleAndSystemSection(
                 checked = launchAtStartup,
                 onCheckedChange = onStartupChange,
             )
+        }
+    }
+}
+
+@Composable
+private fun AppUpdateSection(
+    updater: WinWellUpdaterHandle?,
+) {
+    val buildInfo = updater?.buildInfo ?: AppBuildInfo.current
+    val updateState by updater?.controller?.state?.collectAsState()
+        ?: remember { mutableStateOf<UpdateUiState>(UpdateUiState.Idle) }
+    val lastResult by updater?.controller?.lastResult?.collectAsState()
+        ?: remember { mutableStateOf<UpdateCheckResult?>(null) }
+
+    val statusText = when {
+        updater == null -> "当前平台不支持自动更新"
+        updateState is UpdateUiState.Checking -> "正在检查更新…"
+        updateState is UpdateUiState.Available -> "发现新版本，点击检查更新查看详情"
+        lastResult is UpdateCheckResult.UpToDate -> "当前已是最新版本"
+        else -> "更新源：${buildInfo.updaterBaseUrl.removePrefix("https://")}"
+    }
+
+    SectionCard(
+        title = "应用更新",
+        subtitle = "当前版本 v${buildInfo.versionName} (${buildInfo.versionCode})",
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = statusText,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(8.dp))
+            FilledTonalButton(
+                onClick = { updater?.checkManual() },
+                enabled = updater != null && updateState !is UpdateUiState.Checking,
+            ) {
+                Icon(Icons.Rounded.SystemUpdateAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(if (updateState is UpdateUiState.Checking) "检查中…" else "检查更新")
+            }
         }
     }
 }

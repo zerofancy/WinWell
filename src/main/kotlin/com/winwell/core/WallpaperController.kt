@@ -76,14 +76,24 @@ class WallpaperController(
 
     fun start() {
         scope.launch {
+            AppLogger.info("WallpaperController.start() begin")
             val loaded = configStore.load()
             val startupActual = WindowsPlatform.isStartupEnabled()
+            AppLogger.info(
+                "Config loaded: folders=${loaded.folders}, intervalMinutes=${loaded.intervalMinutes}, " +
+                    "autoSwitch=${loaded.autoSwitchEnabled}, launchAtStartup=${loaded.launchAtStartup}, " +
+                    "registryStartupActual=$startupActual",
+            )
             val syncedConfig = if (loaded.launchAtStartup != startupActual) {
                 loaded.copy(launchAtStartup = startupActual).also { configStore.save(it) }
             } else {
                 loaded
             }
             val monitors = wallpaperService.getMonitors()
+            AppLogger.info(
+                "Monitors detected (${monitors.size}): " +
+                    monitors.joinToString { "${it.displayLabel}[${it.devicePath}]" },
+            )
             _state.update {
                 it.copy(
                     config = syncedConfig,
@@ -93,6 +103,7 @@ class WallpaperController(
             }
 
             reloadImagesAndWatch()
+            AppLogger.info("Initial image scan complete: queueSize=${queue.size()}")
             if (queue.size() > 0) {
                 nextWallpaper()
             }
@@ -225,6 +236,7 @@ class WallpaperController(
 
     fun setLaunchAtStartup(enabled: Boolean) {
         val ok = WindowsPlatform.setStartupEnabled(enabled)
+        AppLogger.info("setLaunchAtStartup(enabled=$enabled) -> ok=$ok")
         if (ok) {
             persistConfig(_state.value.config.copy(launchAtStartup = enabled))
             _state.update {
@@ -274,6 +286,7 @@ class WallpaperController(
                 runCatching { configStore.save(latest) }
                     .onFailure { e ->
                         System.err.println("[WinWell] Failed to save config.json: ${e.message}")
+                        AppLogger.error("Failed to save config.json", e)
                     }
             }
         }
@@ -368,6 +381,7 @@ class WallpaperController(
             }
 
             val primaryName = assigned.values.firstOrNull()?.fileName?.toString().orEmpty()
+            AppLogger.info("Wallpaper switched ($direction): ${assigned.values.joinToString { it.fileName.toString() }}")
             _state.update {
                 it.copy(
                     currentWallpapers = assigned,
@@ -378,6 +392,7 @@ class WallpaperController(
             }
             schedulePreRender()
         } catch (e: Exception) {
+            AppLogger.error("Wallpaper switch failed ($direction)", e)
             _state.update {
                 it.copy(
                     isSwitching = false,
@@ -480,6 +495,7 @@ class WallpaperController(
     }
 
     override fun close() {
+        AppLogger.info("WallpaperController.close() called")
         runCatching { configStore.save(_state.value.config.sanitized()) }
         imageRepository.stopWatching()
         timerJob?.cancel()

@@ -21,6 +21,8 @@ class ConfigStore(
 
     val configFile: Path = configDir.resolve("config.json")
     val lockFile: Path = cacheDir.resolve("winwell.lock")
+    val logFile: Path = cacheDir.resolve("winwell.log")
+    val updatesDir: Path = cacheDir.resolve("updates")
 
     private val saveLock = Any()
 
@@ -45,6 +47,7 @@ class ConfigStore(
             json.decodeFromString<AppConfig>(content).sanitized()
         } catch (e: Exception) {
             System.err.println("[WinWell] Failed to parse config.json, falling back to defaults: ${e.message}")
+            com.winwell.core.AppLogger.error("Failed to parse config.json, falling back to defaults", e)
             runCatching {
                 val backup = configDir.resolve("config.corrupt.${System.currentTimeMillis()}.json")
                 Files.copy(configFile, backup, StandardCopyOption.REPLACE_EXISTING)

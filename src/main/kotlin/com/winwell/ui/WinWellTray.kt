@@ -7,9 +7,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.window.ApplicationScope
+import com.winwell.core.AppLogger
 import com.winwell.core.WinWellState
 import com.winwell.win32.TrayMenuEntry
 import com.winwell.win32.WindowsNativeMenu
+import kotlinx.coroutines.delay
 import java.awt.SystemTray
 import java.awt.TrayIcon
 import java.awt.event.MouseAdapter
@@ -19,7 +21,9 @@ import javax.swing.SwingUtilities
 @Composable
 fun ApplicationScope.WinWellTray(
     state: WinWellState,
+    hasUpdateAvailable: Boolean = false,
     onOpenSettings: () -> Unit,
+    onCheckUpdates: () -> Unit = {},
     onNext: () -> Unit,
     onPrevious: () -> Unit,
     onTogglePause: () -> Unit,
@@ -27,7 +31,9 @@ fun ApplicationScope.WinWellTray(
     onExit: () -> Unit,
 ) {
     val latestState by rememberUpdatedState(state)
+    val latestHasUpdate by rememberUpdatedState(hasUpdateAvailable)
     val latestOpenSettings by rememberUpdatedState(onOpenSettings)
+    val latestCheckUpdates by rememberUpdatedState(onCheckUpdates)
     val latestNext by rememberUpdatedState(onNext)
     val latestPrevious by rememberUpdatedState(onPrevious)
     val latestTogglePause by rememberUpdatedState(onTogglePause)
@@ -44,7 +50,9 @@ fun ApplicationScope.WinWellTray(
     }
 
     val trayIcon = remember {
-        if (!SystemTray.isSupported()) {
+        val supported = SystemTray.isSupported()
+        AppLogger.info("SystemTray.isSupported() = $supported")
+        if (!supported) {
             null
         } else {
             TrayIcon(WinWellIconPainter.renderAwtImage(64), "WinWell 随机壁纸").apply {
@@ -87,6 +95,10 @@ fun ApplicationScope.WinWellTray(
                                             enabled = s.primaryCurrentImage != null,
                                             onClick = { latestOpenExplorer() },
                                         ),
+                                        TrayMenuEntry.Action(
+                                            label = if (latestHasUpdate) "检查更新（有新版本）" else "检查更新",
+                                            onClick = { SwingUtilities.invokeLater { latestCheckUpdates() } },
+                                        ),
                                         TrayMenuEntry.Separator,
                                         TrayMenuEntry.Action(
                                             label = "退出 WinWell",
@@ -106,13 +118,34 @@ fun ApplicationScope.WinWellTray(
         trayIcon?.toolTip = tooltip
     }
 
+    LaunchedEffect(trayIcon) {
+        val icon = trayIcon ?: return@LaunchedEffect
+        val tray = if (SystemTray.isSupported()) SystemTray.getSystemTray() else null
+        if (tray == null) {
+            AppLogger.warn("SystemTray unavailable when adding tray icon")
+            return@LaunchedEffect
+        }
+        var added = false
+        for (attempt in 1..10) {
+            val result = runCatching { tray.add(icon) }
+            if (result.isSuccess) {
+                AppLogger.info("Tray icon added to SystemTray (attempt=$attempt)")
+                added = true
+                break
+            }
+            AppLogger.warn("Failed to add tray icon (attempt=$attempt/10)", result.exceptionOrNull())
+            delay(2000)
+        }
+        if (!added) {
+            AppLogger.error("Giving up adding tray icon after 10 attempts")
+        }
+    }
+
     DisposableEffect(trayIcon) {
         val tray = if (trayIcon != null && SystemTray.isSupported()) SystemTray.getSystemTray() else null
-        if (tray != null && trayIcon != null) {
-            runCatching { tray.add(trayIcon) }
-        }
         onDispose {
             if (tray != null && trayIcon != null) {
+                AppLogger.info("Removing tray icon on dispose")
                 runCatching { tray.remove(trayIcon) }
             }
         }

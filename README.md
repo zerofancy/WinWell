@@ -27,6 +27,28 @@
 .\gradlew.bat packageReleaseMsi
 ```
 
+## 自动更新与版本发布（Updater Server）
+
+本项目已通过官方 `kmp-updater-compose` SDK 接入更新服务 `https://zp.ntutn.top/`（软件内部名 `winwell`，包类型 `msi`）：
+- 启动后静默检查更新，也可在设置窗口的「应用更新」卡片或系统托盘右键菜单中手动点击「检查更新」。
+- 支持应用内流式下载与 SHA-256 / SHA-512 校验，下载完成后可在资源管理器中直接定位安装包。
+- 版本号集中在 `gradle.properties` 中维护（`winwell.versionName` 与 `winwell.versionCode`，更新比较严格以 `versionCode` 数值为准）。
+
+### 发布新版本
+
+1. 在 `https://zp.ntutn.top/admin` 创建软件 `winwell` 并签发发布 Token（如需 R2 直传请勾选 R2 权限）。
+2. 更新 `gradle.properties` 中的 `winwell.versionName` 与递增后的 `winwell.versionCode`。
+3. 本地执行发布脚本（可在 `local.properties` 中替换 `winwell.updater.publishToken` 占位值，或通过环境变量 `PUBLISH_TOKEN` 传入；CI 可在仓库 Secrets 中配置 `PUBLISH_TOKEN` 后通过 `v*` 标签或手动触发 `.github/workflows/release.yml`）：
+
+```powershell
+# 方式一：已填写 local.properties 中的 winwell.updater.publishToken
+.\scripts\publish-release.ps1 -Build -Notes "更新说明"
+
+# 方式二：通过环境变量覆盖
+$env:PUBLISH_TOKEN = "<your-publish-token>"
+.\scripts\publish-release.ps1 -Build -Notes "更新说明"
+```
+
 ## 切换为最快的 JBR 25 `AotPrebuild`
 
 若本机安装了 **JetBrains Runtime (JBR) 25**，可在 `build.gradle.kts` 中将 `buildTypes.release.aot` 修改为：

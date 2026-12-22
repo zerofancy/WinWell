@@ -14,6 +14,7 @@ import com.sun.jna.ptr.IntByReference
 import com.sun.jna.ptr.PointerByReference
 import com.sun.jna.win32.StdCallLibrary
 import com.sun.jna.win32.W32APIOptions
+import com.winwell.core.AppLogger
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.withContext
 import java.awt.GraphicsEnvironment
@@ -44,6 +45,7 @@ class WindowsDesktopWallpaperService : DesktopWallpaperService {
                 comInitialized = true
             } else {
                 System.err.println("[WinWell] CoInitializeEx failed: 0x${Integer.toHexString(hr.toInt())}")
+                AppLogger.warn("CoInitializeEx failed: 0x${Integer.toHexString(hr.toInt())}")
                 return null
             }
         }
@@ -59,6 +61,7 @@ class WindowsDesktopWallpaperService : DesktopWallpaperService {
         )
         if (COMUtils.FAILED(hr) || ppv.value == null) {
             System.err.println("[WinWell] CoCreateInstance(IDesktopWallpaper) failed: 0x${Integer.toHexString(hr.toInt())}")
+            AppLogger.warn("CoCreateInstance(IDesktopWallpaper) failed: 0x${Integer.toHexString(hr.toInt())}")
             return null
         }
         return IDesktopWallpaper(ppv.value).also { wallpaperCom = it }
@@ -125,6 +128,7 @@ class WindowsDesktopWallpaperService : DesktopWallpaperService {
             System.err.println(
                 "[WinWell] IDesktopWallpaper.SetWallpaper failed (0x${Integer.toHexString(hr.toInt())}), trying fallback",
             )
+            AppLogger.warn("IDesktopWallpaper.SetWallpaper failed (0x${Integer.toHexString(hr.toInt())}), trying fallback")
             // Recreate COM proxy next time in case explorer restarted
             runCatching { com.Release() }
             wallpaperCom = null

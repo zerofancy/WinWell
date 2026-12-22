@@ -34,15 +34,17 @@ object WindowsPlatform {
     private const val SIGDN_FILESYSPATH = 0x80058000.toInt()
     private const val RPC_E_CHANGED_MODE = 0x80010106.toInt()
 
-    fun openInExplorer(path: Path) {
+    fun openInExplorer(path: Path): Boolean {
         val abs = path.toAbsolutePath()
-        runCatching {
+        if (!Files.exists(abs)) return false
+        return runCatching {
             if (Files.isDirectory(abs)) {
                 ProcessBuilder("explorer.exe", abs.toString()).start()
             } else {
                 ProcessBuilder("explorer.exe", "/select,$abs").start()
             }
-        }
+            true
+        }.getOrDefault(false)
     }
 
     fun isStartupEnabled(): Boolean = runCatching {

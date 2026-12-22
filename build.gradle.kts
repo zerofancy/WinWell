@@ -8,8 +8,16 @@ plugins {
     alias(libs.plugins.jetbrains.compose)
 }
 
+val appVersionName = providers.gradleProperty("winwell.versionName").orElse("1.0.0").get()
+val appVersionCode = providers.gradleProperty("winwell.versionCode").orElse("1").get().toLong().also {
+    require(it > 0L) { "winwell.versionCode must be a positive integer, got: $it" }
+}
+val updaterBaseUrl = providers.gradleProperty("winwell.updater.baseUrl").orElse("https://zp.ntutn.top").get()
+val updaterSoftware = providers.gradleProperty("winwell.updater.software").orElse("winwell").get()
+val updaterPackageType = providers.gradleProperty("winwell.updater.packageType").orElse("msi").get()
+
 group = "com.winwell"
-version = "1.0.0"
+version = appVersionName
 
 kotlin {
     jvmToolchain(21)
@@ -26,9 +34,38 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.jna)
     implementation(libs.jna.platform)
+    implementation(libs.kmp.updater.compose)
 
     testImplementation(libs.kotlin.test)
     testImplementation(libs.kotlinx.coroutines.core)
+}
+
+val generateBuildInfo by tasks.registering {
+    val outputDir = layout.buildDirectory.dir("generated/resources/buildInfo")
+    inputs.property("versionName", appVersionName)
+    inputs.property("versionCode", appVersionCode)
+    inputs.property("updaterBaseUrl", updaterBaseUrl)
+    inputs.property("updaterSoftware", updaterSoftware)
+    inputs.property("updaterPackageType", updaterPackageType)
+    outputs.dir(outputDir)
+    doLast {
+        val file = outputDir.get().file("winwell-build.properties").asFile
+        file.parentFile.mkdirs()
+        file.writeText(
+            """
+            versionName=$appVersionName
+            versionCode=$appVersionCode
+            updaterBaseUrl=$updaterBaseUrl
+            updaterSoftware=$updaterSoftware
+            updaterPackageType=$updaterPackageType
+            """.trimIndent() + "\n",
+            Charsets.UTF_8,
+        )
+    }
+}
+
+sourceSets.named("main") {
+    resources.srcDir(generateBuildInfo)
 }
 
 tasks.test {
@@ -51,11 +88,20 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe)
             packageName = "WinWell"
-            packageVersion = "1.0.0"
+            packageVersion = appVersionName
             description = "Windows random wallpaper switcher with blurred background fill"
             vendor = "WinWell"
 
-            modules("java.desktop", "java.logging", "java.management", "jdk.unsupported", "jdk.charsets", "jdk.localedata")
+            modules(
+                "java.desktop",
+                "java.logging",
+                "java.management",
+                "java.net.http",
+                "jdk.crypto.ec",
+                "jdk.unsupported",
+                "jdk.charsets",
+                "jdk.localedata",
+            )
 
             windows {
                 menu = true
