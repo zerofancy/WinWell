@@ -4,10 +4,10 @@ import com.winwell.config.AppConfig
 import com.winwell.config.ConfigStore
 import com.winwell.config.MultiMonitorMode
 import com.winwell.config.RenderParams
+import com.winwell.platform.DesktopPlatform
 import com.winwell.render.WallpaperRenderer
 import com.winwell.win32.DesktopWallpaperService
 import com.winwell.win32.MonitorInfo
-import com.winwell.win32.WindowsPlatform
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -78,11 +78,11 @@ class WallpaperController(
         scope.launch {
             AppLogger.info("WallpaperController.start() begin")
             val loaded = configStore.load()
-            val startupActual = WindowsPlatform.isStartupEnabled()
+            val startupActual = DesktopPlatform.isStartupEnabled()
             AppLogger.info(
                 "Config loaded: folders=${loaded.folders}, intervalMinutes=${loaded.intervalMinutes}, " +
                     "autoSwitch=${loaded.autoSwitchEnabled}, launchAtStartup=${loaded.launchAtStartup}, " +
-                    "registryStartupActual=$startupActual",
+                    "startupActual=$startupActual",
             )
             val syncedConfig = if (loaded.launchAtStartup != startupActual) {
                 loaded.copy(launchAtStartup = startupActual).also { configStore.save(it) }
@@ -145,19 +145,27 @@ class WallpaperController(
                     wallpaperService.setPositionFill()
                     val params = _state.value.config.renderParams
                     val updatedMap = LinkedHashMap<String, Path>()
+                    val renderedAssignments = mutableListOf<Pair<MonitorInfo, Path>>()
                     val fallbackSource = currentMap.values.first()
                     for (monitor in monitors) {
                         val source = currentMap[monitor.devicePath]?.takeIf { Files.exists(it) } ?: fallbackSource
                         if (Files.exists(source)) {
-                            applyForMonitor(monitor, source, params)
+                            val rendered = renderForMonitor(monitor, source, params)
+                            renderedAssignments += monitor to rendered
                             updatedMap[monitor.devicePath] = source
                         }
+                    }
+                    val applied = if (renderedAssignments.isNotEmpty()) {
+                        wallpaperService.setWallpapers(renderedAssignments)
+                    } else {
+                        false
                     }
                     _state.update {
                         it.copy(
                             currentWallpapers = updatedMap,
                             isSwitching = false,
-                            statusMessage = "已应用新效果 (${monitors.size} 块屏幕)",
+                            lastError = if (applied) null else "当前桌面环境未能应用壁纸，请查看日志了解详情",
+                            statusMessage = if (applied) "已应用新效果 (${monitors.size} 块屏幕)" else "应用壁纸失败",
                         )
                     }
                     schedulePreRender()
@@ -235,7 +243,7 @@ class WallpaperController(
     }
 
     fun setLaunchAtStartup(enabled: Boolean) {
-        val ok = WindowsPlatform.setStartupEnabled(enabled)
+        val ok = DesktopPlatform.setStartupEnabled(enabled)
         AppLogger.info("setLaunchAtStartup(enabled=$enabled) -> ok=$ok")
         if (ok) {
             persistConfig(_state.value.config.copy(launchAtStartup = enabled))
@@ -246,7 +254,7 @@ class WallpaperController(
                 )
             }
         } else {
-            _state.update { it.copy(lastError = "写入开机自启注册表失败") }
+            _state.update { it.copy(lastError = DesktopPlatform.startupErrorMessage) }
         }
     }
 
@@ -260,7 +268,7 @@ class WallpaperController(
     fun openCurrentInExplorer() {
         val current = _state.value.primaryCurrentImage ?: return
         if (Files.exists(current)) {
-            WindowsPlatform.openInExplorer(current)
+            DesktopPlatform.openInFileManager(current)
         }
     }
 
@@ -346,6 +354,7 @@ class WallpaperController(
             wallpaperService.setPositionFill()
             val cfg = _state.value.config
             val assigned = LinkedHashMap<String, Path>()
+            val renderedAssignments = mutableListOf<Pair<MonitorInfo, Path>>()
 
             when {
                 direction == SwitchDirection.PREVIOUS -> {
@@ -355,7 +364,7 @@ class WallpaperController(
                         return
                     }
                     for (monitor in monitors) {
-                        applyForMonitor(monitor, prev, cfg.renderParams)
+                        renderedAssignments += monitor to renderForMonitor(monitor, prev, cfg.renderParams)
                         assigned[monitor.devicePath] = prev
                     }
                 }
@@ -366,7 +375,7 @@ class WallpaperController(
                         return
                     }
                     for (monitor in monitors) {
-                        applyForMonitor(monitor, next, cfg.renderParams)
+                        renderedAssignments += monitor to renderForMonitor(monitor, next, cfg.renderParams)
                         assigned[monitor.devicePath] = next
                     }
                 }
@@ -374,20 +383,34 @@ class WallpaperController(
                 else -> {
                     for (monitor in monitors) {
                         val next = pickValidNext() ?: continue
-                        applyForMonitor(monitor, next, cfg.renderParams)
+                        renderedAssignments += monitor to renderForMonitor(monitor, next, cfg.renderParams)
                         assigned[monitor.devicePath] = next
                     }
                 }
             }
 
+            val applied = if (renderedAssignments.isNotEmpty()) {
+                wallpaperService.setWallpapers(renderedAssignments)
+            } else {
+                false
+            }
+
             val primaryName = assigned.values.firstOrNull()?.fileName?.toString().orEmpty()
-            AppLogger.info("Wallpaper switched ($direction): ${assigned.values.joinToString { it.fileName.toString() }}")
+            AppLogger.info(
+                "Wallpaper switched ($direction, applied=$applied): " +
+                    assigned.values.joinToString { it.fileName.toString() },
+            )
             _state.update {
                 it.copy(
                     currentWallpapers = assigned,
                     isSwitching = false,
                     canGoPrevious = queue.canGoPrevious(),
-                    statusMessage = if (primaryName.isNotEmpty()) "当前：$primaryName" else "壁纸已更新",
+                    lastError = if (applied) null else "当前桌面环境未能应用壁纸，请查看日志了解详情",
+                    statusMessage = when {
+                        !applied -> "应用壁纸失败"
+                        primaryName.isNotEmpty() -> "当前：$primaryName"
+                        else -> "壁纸已更新"
+                    },
                 )
             }
             schedulePreRender()
@@ -414,8 +437,8 @@ class WallpaperController(
         return null
     }
 
-    private suspend fun applyForMonitor(monitor: MonitorInfo, source: Path, params: RenderParams) {
-        val outputPath = withContext(Dispatchers.Default) {
+    private suspend fun renderForMonitor(monitor: MonitorInfo, source: Path, params: RenderParams): Path {
+        return withContext(Dispatchers.Default) {
             val cacheKey = PreRenderKey(source, monitor.width, monitor.height, params)
             val preRenderedFile = preRendered.remove(cacheKey)
             val targetPath = nextBufferPath(monitor)
@@ -435,7 +458,6 @@ class WallpaperController(
                 WallpaperRenderer.renderToFile(source, monitor.width, monitor.height, params, targetPath)
             }
         }
-        wallpaperService.setWallpaper(monitor.devicePath, outputPath)
     }
 
     private fun nextBufferPath(monitor: MonitorInfo): Path {

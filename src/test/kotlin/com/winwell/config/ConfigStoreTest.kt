@@ -1,6 +1,8 @@
 package com.winwell.config
 
+import com.winwell.platform.OperatingSystem
 import java.nio.file.Files
+import java.nio.file.Paths
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -74,5 +76,26 @@ class ConfigStoreTest {
         } finally {
             tempDir.toFile().deleteRecursively()
         }
+    }
+
+    @Test
+    fun `resolves Linux XDG config and cache directories`() {
+        val defaultCfg = ConfigStore.resolveConfigDir(OperatingSystem.LINUX, emptyMap(), "/home/alice")
+        val defaultCache = ConfigStore.resolveCacheDir(OperatingSystem.LINUX, emptyMap(), "/home/alice")
+        assertEquals(Paths.get("/home/alice", ".config", "winwell"), defaultCfg)
+        assertEquals(Paths.get("/home/alice", ".cache", "winwell"), defaultCache)
+
+        val customEnv = mapOf(
+            "XDG_CONFIG_HOME" to "/tmp/xdg-cfg",
+            "XDG_CACHE_HOME" to "/tmp/xdg-cache",
+        )
+        assertEquals(
+            Paths.get("/tmp/xdg-cfg", "winwell"),
+            ConfigStore.resolveConfigDir(OperatingSystem.LINUX, customEnv, "/home/alice"),
+        )
+        assertEquals(
+            Paths.get("/tmp/xdg-cache", "winwell"),
+            ConfigStore.resolveCacheDir(OperatingSystem.LINUX, customEnv, "/home/alice"),
+        )
     }
 }

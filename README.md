@@ -1,17 +1,24 @@
 # WinWell
 
-基于 **Kotlin + Compose Multiplatform 1.13 (Desktop) + Skiko + JNA** 的 Windows 随机换壁纸工具。
+基于 **Kotlin + Compose Multiplatform 1.13 (Desktop) + Skiko + JNA** 的跨平台（Windows / Linux 桌面）随机换壁纸工具。
 
 核心特性：
 - **原图居中 + 模糊放大铺底**：按比例完整保留原图，非标比例（如竖图、超宽图）自动使用下采样高斯模糊 + 可调压暗遮罩铺底，并支持柔和投影、四周留白与微圆角。
-- **Windows 原生 `IDesktopWallpaper` COM 接口**：自动读取每块显示器真实物理分辨率（无视系统 DPI 缩放），支持多显示器独立/同步壁纸与原生淡入淡出动画。
+- **跨平台多显示器原生适配**：
+  - **Windows**：原生 `IDesktopWallpaper` COM 接口，自动读取每块显示器真实物理分辨率（无视系统 DPI 缩放），支持多显示器独立/同步壁纸与原生淡入淡出动画。
+  - **Linux 桌面**：自动识别桌面环境与显示器物理分辨率（`xrandr` / `kscreen-doctor` / `hyprctl` / `swaymsg`），支持 **KDE Plasma 5/6**（D-Bus 逐屏设置）、**GNOME / Ubuntu / Budgie / Cinnamon / MATE**（单屏 zoom / 多屏自动拼接 spanned 独立壁纸）、**XFCE**、**LXQt / LXDE**、**Hyprland / Sway / wlroots**（`swww` / `hyprpaper` / `swaymsg` / `swaybg`）以及通用 X11 窗口管理器（`feh` / `xwallpaper` / `nitrogen` / `hsetroot`）。
+- **原生桌面集成**：
+  - 配置与缓存遵循平台规范（Windows `%APPDATA%` / `%LOCALAPPDATA%`，Linux XDG `~/.config/winwell` 与 `~/.cache/winwell`）。
+  - 支持原生文件夹选择器（Windows `IFileOpenDialog`，Linux `kdialog` / `zenity`）、文件管理器定位（`explorer.exe /select` / Freedesktop `FileManager1` / `xdg-open`）与开机自启（Windows 注册表 / Linux `~/.config/autostart/winwell.desktop`）。
 - **洗牌队列（Shuffle Bag）**：一轮内不重复播放，支持上一张 / 下一张历史回溯、后台预渲染下一张与目录增删热监听。
-- **实时预览 + 系统托盘常驻**：设置页拖动参数滑块实时预览合成效果；关闭窗口后自动最小化到系统托盘。
+- **实时预览 + 系统托盘常驻**：设置页拖动参数滑块实时预览合成效果；关闭窗口后自动最小化到系统托盘（Linux 优先使用原生 D-Bus `org.kde.StatusNotifierItem` 透明高清托盘图标，无 SNI 宿主时回退至 AWT 托盘；无系统托盘环境时自动保持窗口可见）。
 - **AppCDS / AOT 启动加速**：发行包默认启用 Compose 1.13 `AppCdsAuto`（JDK 21 可用），并预留 `--aot-train` 入口以便搭配 JBR 25 切换至 `AotPrebuild`。
 
 ## 开发运行
 
 需要 JDK 21+：
+
+### Windows
 
 ```powershell
 # 运行单元测试
@@ -25,6 +32,25 @@
 
 # 构建 Windows MSI 安装包
 .\gradlew.bat packageReleaseMsi
+```
+
+### Linux 桌面
+
+```bash
+# 运行单元测试
+./gradlew test
+
+# 启动应用
+./gradlew run
+
+# 构建带 AppCDS 加速的发行版目录（位于 build/compose/binaries/main-release/app/winwell）
+./gradlew createReleaseDistributable
+
+# 构建 Debian / Ubuntu .deb 安装包（需安装 dpkg-deb / fakeroot）
+./gradlew packageReleaseDeb
+
+# 构建 Fedora / RHEL .rpm 安装包（需安装 rpmbuild）
+./gradlew packageReleaseRpm
 ```
 
 ## 自动更新与版本发布（Updater Server）

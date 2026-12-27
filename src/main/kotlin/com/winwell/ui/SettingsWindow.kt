@@ -78,9 +78,9 @@ import com.winwell.config.RenderParams
 import com.winwell.core.AppBuildInfo
 import com.winwell.core.WallpaperController
 import com.winwell.core.WinWellState
+import com.winwell.platform.DesktopPlatform
 import com.winwell.render.WallpaperRenderer
 import com.winwell.win32.MonitorInfo
-import com.winwell.win32.WindowsPlatform
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -190,7 +190,7 @@ private fun SettingsContent(
                     totalImages = state.totalImageCount,
                     onAddFolder = {
                         coroutineScope.launch(Dispatchers.IO) {
-                            val picked = WindowsPlatform.pickFolderDialog()
+                            val picked = DesktopPlatform.pickFolderDialog()
                             if (picked != null) {
                                 controller.addFolder(picked.toString())
                             }
@@ -829,7 +829,7 @@ private fun PreviewAndControlPane(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.FolderOpen,
-                                contentDescription = "在资源管理器中查看原图",
+                                contentDescription = "在${DesktopPlatform.fileManagerLabel}中查看原图",
                                 modifier = Modifier.size(18.dp),
                                 tint = MaterialTheme.colorScheme.primary,
                             )

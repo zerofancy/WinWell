@@ -1,5 +1,6 @@
 package com.winwell.config
 
+import com.winwell.platform.OperatingSystem
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.nio.file.Files
@@ -70,8 +71,12 @@ class ConfigStore(
 
     private fun migrateLegacyConfigIfNeeded() {
         if (Files.exists(configFile)) return
-        val localAppData = System.getenv("LOCALAPPDATA") ?: return
-        val legacyFile = Paths.get(localAppData, "WinWell", "config.json")
+        val legacyFile = if (OperatingSystem.isWindows) {
+            val localAppData = System.getenv("LOCALAPPDATA") ?: return
+            Paths.get(localAppData, "WinWell", "config.json")
+        } else {
+            Paths.get(System.getProperty("user.home"), ".winwell", "config.json")
+        }
         if (legacyFile != configFile && Files.exists(legacyFile)) {
             runCatching {
                 Files.copy(legacyFile, configFile, StandardCopyOption.REPLACE_EXISTING)
@@ -81,29 +86,76 @@ class ConfigStore(
 
     companion object {
         /**
-         * Stores persistent user configuration under %APPDATA%\WinWell (Roaming),
-         * completely separate from the MSI install directory (%LOCALAPPDATA%\WinWell)
-         * so uninstalling or upgrading never wipes user settings.
+         * Stores persistent user configuration:
+         * - Windows: %APPDATA%\WinWell (Roaming), isolated from MSI install dir
+         * - Linux: $XDG_CONFIG_HOME/winwell (default ~/.config/winwell)
          */
-        fun defaultConfigDir(): Path {
-            val appData = System.getenv("APPDATA")
-            return if (!appData.isNullOrBlank()) {
-                Paths.get(appData, "WinWell")
-            } else {
-                Paths.get(System.getProperty("user.home"), ".winwell")
+        fun defaultConfigDir(): Path = resolveConfigDir(
+            os = OperatingSystem.current,
+            env = System.getenv(),
+            userHome = System.getProperty("user.home"),
+        )
+
+        /**
+         * Stores ephemeral rendered wallpaper cache, logs, and instance lock:
+         * - Windows: %LOCALAPPDATA%\WinWellCache
+         * - Linux: $XDG_CACHE_HOME/winwell (default ~/.cache/winwell)
+         */
+        fun defaultCacheDir(): Path = resolveCacheDir(
+            os = OperatingSystem.current,
+            env = System.getenv(),
+            userHome = System.getProperty("user.home"),
+        )
+
+        internal fun resolveConfigDir(
+            os: OperatingSystem,
+            env: Map<String, String>,
+            userHome: String,
+        ): Path {
+            return when (os) {
+                OperatingSystem.WINDOWS -> {
+                    val appData = env["APPDATA"]
+                    if (!appData.isNullOrBlank()) {
+                        Paths.get(appData, "WinWell")
+                    } else {
+                        Paths.get(userHome, ".winwell")
+                    }
+                }
+                OperatingSystem.LINUX -> {
+                    val xdgConfig = env["XDG_CONFIG_HOME"]
+                    if (!xdgConfig.isNullOrBlank()) {
+                        Paths.get(xdgConfig, "winwell")
+                    } else {
+                        Paths.get(userHome, ".config", "winwell")
+                    }
+                }
+                else -> Paths.get(userHome, ".winwell")
             }
         }
 
-        /**
-         * Stores ephemeral rendered wallpaper cache and instance lock under %LOCALAPPDATA%\WinWellCache,
-         * also isolated from the MSI install directory.
-         */
-        fun defaultCacheDir(): Path {
-            val localAppData = System.getenv("LOCALAPPDATA")
-            return if (!localAppData.isNullOrBlank()) {
-                Paths.get(localAppData, "WinWellCache")
-            } else {
-                Paths.get(System.getProperty("user.home"), ".winwell", "cache")
+        internal fun resolveCacheDir(
+            os: OperatingSystem,
+            env: Map<String, String>,
+            userHome: String,
+        ): Path {
+            return when (os) {
+                OperatingSystem.WINDOWS -> {
+                    val localAppData = env["LOCALAPPDATA"]
+                    if (!localAppData.isNullOrBlank()) {
+                        Paths.get(localAppData, "WinWellCache")
+                    } else {
+                        Paths.get(userHome, ".winwell", "cache")
+                    }
+                }
+                OperatingSystem.LINUX -> {
+                    val xdgCache = env["XDG_CACHE_HOME"]
+                    if (!xdgCache.isNullOrBlank()) {
+                        Paths.get(xdgCache, "winwell")
+                    } else {
+                        Paths.get(userHome, ".cache", "winwell")
+                    }
+                }
+                else -> Paths.get(userHome, ".winwell", "cache")
             }
         }
     }

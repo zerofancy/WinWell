@@ -26,6 +26,22 @@ interface DesktopWallpaperService : Closeable {
     suspend fun getMonitors(): List<MonitorInfo>
     suspend fun setPositionFill(): Boolean
     suspend fun setWallpaper(monitorId: String?, imagePath: Path): Boolean
+
+    /**
+     * Applies wallpapers for all monitors together.
+     * Backends that support atomic multi-monitor updates (e.g. KDE Plasma, feh) or spanned
+     * compositing (e.g. GNOME/Cinnamon/MATE) override this; others default to per-monitor calls.
+     */
+    suspend fun setWallpapers(assignments: List<Pair<MonitorInfo, Path>>): Boolean {
+        if (assignments.isEmpty()) return false
+        var allOk = true
+        for ((monitor, path) in assignments) {
+            if (!setWallpaper(monitor.devicePath, path)) {
+                allOk = false
+            }
+        }
+        return allOk
+    }
 }
 
 class WindowsDesktopWallpaperService : DesktopWallpaperService {

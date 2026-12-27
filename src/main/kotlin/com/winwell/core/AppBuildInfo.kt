@@ -1,6 +1,7 @@
 package com.winwell.core
 
 import top.ntutn.updater.TargetDetection
+import top.ntutn.updater.UpdateOs
 import top.ntutn.updater.UpdateTarget
 import top.ntutn.updater.UpdateVersion
 import top.ntutn.updater.UpdaterConfig
@@ -13,18 +14,23 @@ data class AppBuildInfo(
     val updaterBaseUrl: String,
     val updaterSoftware: String,
     val updaterPackageType: String,
+    val updaterLinuxPackageType: String = "deb",
 ) {
     fun toUpdaterConfig(target: UpdateTarget? = null): UpdaterConfig? {
         val resolvedTarget = target ?: when (val detection = detectUpdateTarget()) {
             is TargetDetection.Supported -> detection.target
             TargetDetection.UnsupportedPlatform -> return null
         }
+        val resolvedPackageType = when (resolvedTarget.os) {
+            UpdateOs.Linux -> updaterLinuxPackageType
+            else -> updaterPackageType
+        }
         return UpdaterConfig(
             baseUrl = updaterBaseUrl,
             software = updaterSoftware,
             currentVersion = UpdateVersion(code = versionCode, name = versionName),
             target = resolvedTarget,
-            packageType = updaterPackageType,
+            packageType = resolvedPackageType,
             allowInsecureHttp = updaterBaseUrl.startsWith("http://"),
         )
     }
@@ -45,12 +51,15 @@ data class AppBuildInfo(
                 ?: "https://zp.ntutn.top"
             val software = props.getProperty("updaterSoftware")?.trim().takeUnless { it.isNullOrEmpty() } ?: "winwell"
             val packageType = props.getProperty("updaterPackageType")?.trim().takeUnless { it.isNullOrEmpty() } ?: "msi"
+            val linuxPackageType = props.getProperty("updaterLinuxPackageType")?.trim().takeUnless { it.isNullOrEmpty() }
+                ?: "deb"
             return AppBuildInfo(
                 versionName = versionName,
                 versionCode = versionCode,
                 updaterBaseUrl = baseUrl,
                 updaterSoftware = software,
                 updaterPackageType = packageType,
+                updaterLinuxPackageType = linuxPackageType,
             )
         }
     }

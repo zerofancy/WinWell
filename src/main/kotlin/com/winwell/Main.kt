@@ -11,12 +11,13 @@ import com.winwell.config.ConfigStore
 import com.winwell.config.RenderParams
 import com.winwell.core.AppLogger
 import com.winwell.core.WallpaperController
+import com.winwell.platform.DesktopPlatform
+import com.winwell.platform.OperatingSystem
 import com.winwell.render.WallpaperRenderer
 import com.winwell.ui.SettingsWindow
 import com.winwell.ui.WinWellTray
 import com.winwell.ui.rememberWinWellUpdater
 import com.winwell.win32.SingleInstanceLock
-import com.winwell.win32.WindowsDesktopWallpaperService
 import kotlinx.coroutines.delay
 import top.ntutn.updater.compose.UpdateUiState
 import org.jetbrains.skia.Color
@@ -69,22 +70,27 @@ fun main(args: Array<String>) {
         }
     }
 
-    val wallpaperService = WindowsDesktopWallpaperService()
+    val wallpaperService = DesktopPlatform.createWallpaperService(configStore.cacheDir)
     val controller = WallpaperController(
         configStore = configStore,
         wallpaperService = wallpaperService,
     )
 
     if (!isAotTraining) {
+        AppLogger.info("Platform: os=${OperatingSystem.current}")
         controller.start()
         AppLogger.info("Entering Compose application loop")
     }
 
     application(exitProcessOnExit = true) {
         val state by controller.state.collectAsState()
-        // Show settings window on first launch when no folders are configured yet (or during AOT training)
+        var trayAvailable by remember {
+            mutableStateOf(!isAotTraining && DesktopPlatform.isTrayLikelySupported())
+        }
+        // Show settings window on first launch when no folders are configured yet, during AOT training,
+        // or when the desktop environment has no system tray to restore from.
         var settingsVisible by remember {
-            mutableStateOf(isAotTraining || state.config.folders.isEmpty())
+            mutableStateOf(isAotTraining || state.config.folders.isEmpty() || !trayAvailable)
         }
         val updater = if (isAotTraining) null else rememberWinWellUpdater(configStore.updatesDir)
         val updateState by updater?.controller?.state?.collectAsState()
@@ -94,7 +100,7 @@ fun main(args: Array<String>) {
         if (!isAotTraining) {
             LaunchedEffect(Unit) {
                 AppLogger.info(
-                    "Compose application started (settingsVisible=$settingsVisible, folders=${state.config.folders.size})",
+                    "Compose application started (settingsVisible=$settingsVisible, trayAvailable=$trayAvailable, folders=${state.config.folders.size})",
                 )
             }
             LaunchedEffect(updater) {
@@ -113,10 +119,23 @@ fun main(args: Array<String>) {
             }
         }
 
+        fun exitApp(reason: String) {
+            AppLogger.info("Exiting WinWell: $reason")
+            controller.close()
+            instanceLock?.close()
+            exitApplication()
+        }
+
         if (!isAotTraining) {
             WinWellTray(
                 state = state,
                 hasUpdateAvailable = hasUpdateAvailable,
+                onTrayAvailabilityChanged = { available ->
+                    trayAvailable = available
+                    if (!available) {
+                        settingsVisible = true
+                    }
+                },
                 onOpenSettings = { settingsVisible = true },
                 onCheckUpdates = {
                     settingsVisible = true
@@ -126,12 +145,7 @@ fun main(args: Array<String>) {
                 onPrevious = controller::previousWallpaper,
                 onTogglePause = controller::togglePause,
                 onOpenCurrentInExplorer = controller::openCurrentInExplorer,
-                onExit = {
-                    AppLogger.info("User requested exit from tray")
-                    controller.close()
-                    instanceLock?.close()
-                    exitApplication()
-                },
+                onExit = { exitApp("user requested exit from tray") },
             )
         }
 
@@ -140,7 +154,13 @@ fun main(args: Array<String>) {
             state = state,
             controller = controller,
             updater = updater,
-            onCloseRequest = { settingsVisible = false },
+            onCloseRequest = {
+                if (trayAvailable) {
+                    settingsVisible = false
+                } else {
+                    exitApp("settings window closed with no system tray available")
+                }
+            },
         )
     }
 }

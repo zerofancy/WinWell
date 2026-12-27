@@ -31,4 +31,17 @@ class AppBuildInfoTest {
         assertEquals("1.0.0", config.currentVersion.name)
         assertFalse(config.allowInsecureHttp)
     }
+
+    @Test
+    fun `builds valid UpdaterConfig for Linux target with deb packageType`() {
+        val info = AppBuildInfo.load()
+        val config = info.toUpdaterConfig(UpdateTarget(UpdateOs.Linux, UpdateArch.X86_64))
+        assertNotNull(config)
+        assertEquals("https://zp.ntutn.top", config.baseUrl)
+        assertEquals("winwell", config.software)
+        assertEquals("deb", config.packageType)
+        assertEquals(1L, config.currentVersion.code)
+        assertEquals("1.0.0", config.currentVersion.name)
+        assertFalse(config.allowInsecureHttp)
+    }
 }

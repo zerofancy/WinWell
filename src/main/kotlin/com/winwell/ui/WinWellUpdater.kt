@@ -5,7 +5,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import com.winwell.core.AppBuildInfo
 import com.winwell.core.AppLogger
-import com.winwell.win32.WindowsPlatform
+import com.winwell.platform.DesktopPlatform
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import top.ntutn.updater.DownloadOptions
@@ -78,9 +78,9 @@ fun rememberWinWellUpdater(
     )
 
     val completedAction = remember {
-        CompletedDownloadAction("在资源管理器中定位") { file ->
+        CompletedDownloadAction("在${DesktopPlatform.fileManagerLabel}中定位") { file ->
             withContext(Dispatchers.IO) {
-                WindowsPlatform.openInExplorer(Path.of(file.localPath))
+                DesktopPlatform.openInFileManager(Path.of(file.localPath))
             }
         }
     }

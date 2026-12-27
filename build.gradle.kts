@@ -15,6 +15,7 @@ val appVersionCode = providers.gradleProperty("winwell.versionCode").orElse("1")
 val updaterBaseUrl = providers.gradleProperty("winwell.updater.baseUrl").orElse("https://zp.ntutn.top").get()
 val updaterSoftware = providers.gradleProperty("winwell.updater.software").orElse("winwell").get()
 val updaterPackageType = providers.gradleProperty("winwell.updater.packageType").orElse("msi").get()
+val updaterLinuxPackageType = providers.gradleProperty("winwell.updater.linuxPackageType").orElse("deb").get()
 
 group = "com.winwell"
 version = appVersionName
@@ -47,6 +48,7 @@ val generateBuildInfo by tasks.registering {
     inputs.property("updaterBaseUrl", updaterBaseUrl)
     inputs.property("updaterSoftware", updaterSoftware)
     inputs.property("updaterPackageType", updaterPackageType)
+    inputs.property("updaterLinuxPackageType", updaterLinuxPackageType)
     outputs.dir(outputDir)
     doLast {
         val file = outputDir.get().file("winwell-build.properties").asFile
@@ -58,6 +60,7 @@ val generateBuildInfo by tasks.registering {
             updaterBaseUrl=$updaterBaseUrl
             updaterSoftware=$updaterSoftware
             updaterPackageType=$updaterPackageType
+            updaterLinuxPackageType=$updaterLinuxPackageType
             """.trimIndent() + "\n",
             Charsets.UTF_8,
         )
@@ -86,10 +89,10 @@ compose.desktop {
         }
 
         nativeDistributions {
-            targetFormats(TargetFormat.Msi, TargetFormat.Exe)
+            targetFormats(TargetFormat.Msi, TargetFormat.Exe, TargetFormat.Deb, TargetFormat.Rpm)
             packageName = "WinWell"
             packageVersion = appVersionName
-            description = "Windows random wallpaper switcher with blurred background fill"
+            description = "Cross-platform random wallpaper switcher with blurred background fill"
             vendor = "WinWell"
 
             modules(
@@ -110,6 +113,16 @@ compose.desktop {
                 iconFile.set(project.file("icon.ico"))
                 perUserInstall = true
                 upgradeUuid = "8d3e4f2a-91b6-4c8d-a2e5-7f1b3c9e0d41"
+            }
+
+            linux {
+                packageName = "winwell"
+                menuGroup = "Utility"
+                appCategory = "Utility"
+                shortcut = true
+                iconFile.set(project.file("icon.png"))
+                debPackageVersion = appVersionName
+                rpmPackageVersion = appVersionName
             }
         }
     }
