@@ -11,8 +11,11 @@ on:
     tags:
       - "v*"
 
+permissions:
+  contents: read
+
 jobs:
-  publish-windows-msi:
+  build-windows-msi:
     runs-on: windows-latest
     steps:
       - name: Checkout
@@ -32,14 +35,25 @@ jobs:
         shell: pwsh
         run: .\gradlew.bat packageReleaseMsi
 
-      - name: Publish MSI to Updater Server
+      - name: Upload Windows MSI artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: winwell-windows-msi
+          path: build/compose/binaries/main-release/msi/*.msi
+
+      - name: Publish MSI to Updater Server (if PUBLISH_TOKEN is configured)
         shell: pwsh
         env:
           PUBLISH_TOKEN: ${{ secrets.PUBLISH_TOKEN }}
+          INPUT_NOTES: ${{ inputs.notes }}
         run: |
+          if ([string]::IsNullOrWhiteSpace($env:PUBLISH_TOKEN)) {
+            Write-Host "PUBLISH_TOKEN secret is not configured; skipping Updater Server publish."
+            exit 0
+          }
           $argsList = @()
-          if ("${{ inputs.notes }}" -ne "") {
-            $argsList += @("-Notes", "${{ inputs.notes }}")
+          if (-not [string]::IsNullOrWhiteSpace($env:INPUT_NOTES)) {
+            $argsList += @("-Notes", $env:INPUT_NOTES)
           }
           .\scripts\publish-release.ps1 @argsList
 
@@ -48,6 +62,10 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Ensure packaging tools are installed
+        run: |
+          command -v fakeroot >/dev/null || (sudo apt-get update && sudo apt-get install -y fakeroot)
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4
@@ -66,3 +84,52 @@ jobs:
         with:
           name: winwell-linux-deb
           path: build/compose/binaries/main-release/deb/*.deb
+
+  publish-github-release:
+    needs:
+      - build-windows-msi
+      - build-linux-deb
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate SHA-256 checksums
+        run: |
+          cd release-assets
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_NOTES: ${{ inputs.notes }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          NOTES="${INPUT_NOTES}"
+          if [ -z "$NOTES" ]; then
+            NOTES="$(git tag -l --format='%(contents)' "$TAG" | sed -e 's/[[:space:]]*$//')"
+          fi
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/* --clobber
+          elif [ -n "$NOTES" ]; then
+            gh release create "$TAG" release-assets/* \
+              --title "WinWell ${TAG}" \
+              --notes "$NOTES"
+          else
+            gh release create "$TAG" release-assets/* \
+              --title "WinWell ${TAG}" \
+              --generate-notes
+          fi

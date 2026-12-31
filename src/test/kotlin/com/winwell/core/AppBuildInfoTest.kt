@@ -15,8 +15,8 @@ class AppBuildInfoTest {
         assertEquals("https://zp.ntutn.top", info.updaterBaseUrl)
         assertEquals("winwell", info.updaterSoftware)
         assertEquals("msi", info.updaterPackageType)
-        assertEquals(1L, info.versionCode)
-        assertEquals("1.0.0", info.versionName)
+        assertEquals(2L, info.versionCode)
+        assertEquals("1.1.0", info.versionName)
     }
 
     @Test
@@ -27,8 +27,8 @@ class AppBuildInfoTest {
         assertEquals("https://zp.ntutn.top", config.baseUrl)
         assertEquals("winwell", config.software)
         assertEquals("msi", config.packageType)
-        assertEquals(1L, config.currentVersion.code)
-        assertEquals("1.0.0", config.currentVersion.name)
+        assertEquals(info.versionCode, config.currentVersion.code)
+        assertEquals(info.versionName, config.currentVersion.name)
         assertFalse(config.allowInsecureHttp)
     }
 
@@ -40,8 +40,8 @@ class AppBuildInfoTest {
         assertEquals("https://zp.ntutn.top", config.baseUrl)
         assertEquals("winwell", config.software)
         assertEquals("deb", config.packageType)
-        assertEquals(1L, config.currentVersion.code)
-        assertEquals("1.0.0", config.currentVersion.name)
+        assertEquals(info.versionCode, config.currentVersion.code)
+        assertEquals(info.versionName, config.currentVersion.name)
         assertFalse(config.allowInsecureHttp)
     }
 }
