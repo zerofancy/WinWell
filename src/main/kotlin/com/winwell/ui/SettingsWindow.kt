@@ -25,8 +25,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.BrightnessAuto
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
@@ -39,6 +42,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -57,11 +61,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.toComposeImageBitmap
@@ -75,6 +79,7 @@ import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.rememberWindowState
 import com.winwell.config.MultiMonitorMode
 import com.winwell.config.RenderParams
+import com.winwell.config.ThemeMode
 import com.winwell.core.AppBuildInfo
 import com.winwell.core.WallpaperController
 import com.winwell.core.WinWellState
@@ -93,6 +98,8 @@ import org.jetbrains.skia.Surface as SkiaSurface
 import top.ntutn.updater.UpdateCheckResult
 import top.ntutn.updater.compose.UpdateUiState
 import java.awt.KeyboardFocusManager
+import java.awt.event.WindowAdapter
+import java.awt.event.WindowEvent
 import java.beans.PropertyChangeListener
 import java.nio.file.Files
 import java.nio.file.Path
@@ -136,12 +143,34 @@ fun SettingsWindow(
             onDispose { manager.removePropertyChangeListener("activeWindow", listener) }
         }
 
+        val isDarkTheme = rememberIsDarkTheme(state.config.themeMode)
+        val latestDarkTheme by rememberUpdatedState(isDarkTheme)
+
+        DisposableEffect(window) {
+            val applyTitleBarTheme = {
+                SwingUtilities.invokeLater {
+                    DesktopPlatform.applyWindowTheme(window, latestDarkTheme)
+                }
+            }
+            val windowListener = object : WindowAdapter() {
+                override fun windowOpened(e: WindowEvent?) = applyTitleBarTheme()
+            }
+            window.addWindowListener(windowListener)
+            applyTitleBarTheme()
+            onDispose { window.removeWindowListener(windowListener) }
+        }
+
         LaunchedEffect(window) {
             window.iconImages = listOf(16, 24, 32, 48, 64, 128, 256).map {
                 WinWellIconPainter.renderAwtImage(it)
             }
         }
-        WinWellTheme {
+        LaunchedEffect(window, isDarkTheme) {
+            SwingUtilities.invokeLater {
+                DesktopPlatform.applyWindowTheme(window, isDarkTheme)
+            }
+        }
+        WinWellTheme(darkTheme = isDarkTheme) {
             SettingsContent(state = state, controller = controller, updater = updater)
             WinWellUpdateHost(updater = updater, foreground = foreground)
         }
@@ -221,9 +250,11 @@ private fun SettingsContent(
                     intervalMinutes = state.config.intervalMinutes,
                     multiMonitorMode = state.config.multiMonitorMode,
                     monitorCount = monitors.size,
+                    themeMode = state.config.themeMode,
                     launchAtStartup = state.config.launchAtStartup,
                     onIntervalChange = controller::setIntervalMinutes,
                     onMultiMonitorModeChange = controller::setMultiMonitorMode,
+                    onThemeModeChange = controller::setThemeMode,
                     onStartupChange = controller::setLaunchAtStartup,
                 )
 
@@ -248,6 +279,39 @@ private fun SettingsContent(
             )
         }
     }
+}
+
+@Composable
+private fun WinWellFilterChip(
+    selected: Boolean,
+    onClick: () -> Unit,
+    label: @Composable () -> Unit,
+    leadingIcon: @Composable (() -> Unit)? = null,
+) {
+    // Material 3's default FilterChip combines a transparent unselected container with a 1.dp hover
+    // shadowElevation, which causes Skia's opaque-occluder shadow cutout to bleed through on light cards.
+    // Disable chip shadow elevation and use an opaque container color so hover only draws a clean state layer.
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = label,
+        leadingIcon = leadingIcon,
+        elevation = null,
+        colors = FilterChipDefaults.filterChipColors(
+            containerColor = MaterialTheme.colorScheme.surface,
+            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            iconColor = MaterialTheme.colorScheme.primary,
+            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+            selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            selectedLeadingIconColor = MaterialTheme.colorScheme.primary,
+        ),
+        border = FilterChipDefaults.filterChipBorder(
+            enabled = true,
+            selected = selected,
+            borderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.75f),
+            selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+        ),
+    )
 }
 
 @Composable
@@ -512,9 +576,11 @@ private fun ScheduleAndSystemSection(
     intervalMinutes: Int,
     multiMonitorMode: MultiMonitorMode,
     monitorCount: Int,
+    themeMode: ThemeMode,
     launchAtStartup: Boolean,
     onIntervalChange: (Int) -> Unit,
     onMultiMonitorModeChange: (MultiMonitorMode) -> Unit,
+    onThemeModeChange: (ThemeMode) -> Unit,
     onStartupChange: (Boolean) -> Unit,
 ) {
     val presets = listOf(5, 15, 30, 60, 120)
@@ -534,7 +600,7 @@ private fun ScheduleAndSystemSection(
         ) {
             for (mins in presets) {
                 val label = if (mins >= 60) "${mins / 60} 小时" else "$mins 分钟"
-                FilterChip(
+                WinWellFilterChip(
                     selected = intervalMinutes == mins,
                     onClick = { onIntervalChange(mins) },
                     label = { Text(label) },
@@ -550,15 +616,46 @@ private fun ScheduleAndSystemSection(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
+                WinWellFilterChip(
                     selected = multiMonitorMode == MultiMonitorMode.INDEPENDENT,
                     onClick = { onMultiMonitorModeChange(MultiMonitorMode.INDEPENDENT) },
                     label = { Text("每屏独立不同图") },
                 )
-                FilterChip(
+                WinWellFilterChip(
                     selected = multiMonitorMode == MultiMonitorMode.SYNCHRONIZED,
                     onClick = { onMultiMonitorModeChange(MultiMonitorMode.SYNCHRONIZED) },
                     label = { Text("多屏同步同一原图") },
+                )
+            }
+        }
+
+        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
+        Text(
+            text = "外观主题",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            val themeOptions = listOf(
+                Triple(ThemeMode.SYSTEM, "跟随系统", Icons.Rounded.BrightnessAuto),
+                Triple(ThemeMode.LIGHT, "浅色", Icons.Rounded.LightMode),
+                Triple(ThemeMode.DARK, "深色", Icons.Rounded.DarkMode),
+            )
+            for ((mode, label, icon) in themeOptions) {
+                WinWellFilterChip(
+                    selected = themeMode == mode,
+                    onClick = { onThemeModeChange(mode) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    },
+                    label = { Text(label) },
                 )
             }
         }
@@ -716,7 +813,7 @@ private fun PreviewAndControlPane(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     monitors.forEachIndexed { idx, mon ->
-                        FilterChip(
+                        WinWellFilterChip(
                             selected = idx == selectedMonitorIndex,
                             onClick = { onSelectMonitor(idx) },
                             label = { Text(mon.displayLabel) },
@@ -739,12 +836,13 @@ private fun PreviewAndControlPane(
             }
 
             // Live preview canvas
+            val extendedColors = LocalWinWellColors.current
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
-                    .background(Color(0xFF0A0C10))
+                    .background(extendedColors.previewCanvasBackground)
                     .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
                     .padding(16.dp),
                 contentAlignment = Alignment.Center,
@@ -758,7 +856,7 @@ private fun PreviewAndControlPane(
                         modifier = Modifier
                             .aspectRatio(monitorAspect)
                             .clip(RoundedCornerShape(8.dp))
-                            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(8.dp)),
+                            .border(1.dp, extendedColors.previewFrameBorder, RoundedCornerShape(8.dp)),
                     ) {
                         Image(
                             bitmap = bmp,
@@ -775,7 +873,8 @@ private fun PreviewAndControlPane(
                     Surface(
                         modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp),
                         shape = RoundedCornerShape(20.dp),
-                        color = Color(0xCC12161E),
+                        color = extendedColors.previewBadgeContainer,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
                     ) {
                         Text(
                             text = "示例竖图预览 · 添加壁纸目录后将展示真实壁纸",

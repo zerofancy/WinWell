@@ -23,7 +23,7 @@ import javax.swing.event.PopupMenuEvent
 import javax.swing.event.PopupMenuListener
 
 /**
- * Displays a dark-styled Swing JPopupMenu at the current pointer position on Linux desktops.
+ * Displays a theme-aware Swing JPopupMenu at the current pointer position on Linux desktops.
  * Avoids legacy AWT PopupMenu X11/Motif font issues (CJK tofu boxes) and clamps cleanly to screen bounds.
  */
 object LinuxTrayMenu {
@@ -32,19 +32,45 @@ object LinuxTrayMenu {
     @Volatile
     private var activeCleanup: (() -> Unit)? = null
 
-    private val bgColor = Color(0x1B, 0x20, 0x2A)
-    private val hoverBgColor = Color(0x28, 0x35, 0x48)
-    private val fgColor = Color(0xE7, 0xEC, 0xF3)
-    private val disabledFgColor = Color(0x6E, 0x7A, 0x8D)
-    private val borderColor = Color(0x32, 0x3C, 0x4E)
-    private val separatorColor = Color(0x2D, 0x35, 0x45)
+    private data class MenuPalette(
+        val bg: Color,
+        val hoverBg: Color,
+        val fg: Color,
+        val disabledFg: Color,
+        val border: Color,
+        val separator: Color,
+    )
 
-    fun showPopupMenu(entries: List<TrayMenuEntry>, anchorPoint: Point? = null) {
+    private val darkPalette = MenuPalette(
+        bg = Color(0x1B, 0x20, 0x2A),
+        hoverBg = Color(0x28, 0x35, 0x48),
+        fg = Color(0xE7, 0xEC, 0xF3),
+        disabledFg = Color(0x6E, 0x7A, 0x8D),
+        border = Color(0x32, 0x3C, 0x4E),
+        separator = Color(0x2D, 0x35, 0x45),
+    )
+
+    private val lightPalette = MenuPalette(
+        bg = Color(0xFF, 0xFF, 0xFF),
+        hoverBg = Color(0xE1, 0xEC, 0xF8),
+        fg = Color(0x13, 0x1B, 0x26),
+        disabledFg = Color(0x8A, 0x98, 0xAB),
+        border = Color(0xCB, 0xD6, 0xE5),
+        separator = Color(0xDC, 0xE4, 0xEF),
+    )
+
+    fun showPopupMenu(
+        entries: List<TrayMenuEntry>,
+        anchorPoint: Point? = null,
+        darkTheme: Boolean = true,
+    ) {
         if (!menuOpen.compareAndSet(false, true)) {
             // Clicking tray again while menu is visible toggles it closed cleanly
             SwingUtilities.invokeLater { activeCleanup?.invoke() }
             return
         }
+
+        val palette = if (darkTheme) darkPalette else lightPalette
 
         SwingUtilities.invokeLater {
             val pointer = anchorPoint ?: runCatching { MouseInfo.getPointerInfo()?.location }.getOrNull() ?: Point(200, 200)
@@ -68,9 +94,9 @@ object LinuxTrayMenu {
             activeCleanup = ::cleanup
 
             val popup = JPopupMenu().apply {
-                background = bgColor
+                background = palette.bg
                 border = BorderFactory.createCompoundBorder(
-                    BorderFactory.createLineBorder(borderColor, 1),
+                    BorderFactory.createLineBorder(palette.border, 1),
                     BorderFactory.createEmptyBorder(4, 0, 4, 0),
                 )
             }
@@ -80,8 +106,8 @@ object LinuxTrayMenu {
                 when (entry) {
                     is TrayMenuEntry.Separator -> {
                         val sep = JSeparator().apply {
-                            foreground = separatorColor
-                            background = bgColor
+                            foreground = palette.separator
+                            background = palette.bg
                         }
                         popup.add(sep)
                     }
@@ -90,17 +116,17 @@ object LinuxTrayMenu {
                             font = menuFont
                             isEnabled = entry.enabled
                             isOpaque = true
-                            background = bgColor
-                            foreground = if (entry.enabled) fgColor else disabledFgColor
+                            background = palette.bg
+                            foreground = if (entry.enabled) palette.fg else palette.disabledFg
                             border = BorderFactory.createEmptyBorder(6, 14, 6, 18)
                             addMouseListener(
                                 object : MouseAdapter() {
                                     override fun mouseEntered(e: MouseEvent) {
-                                        if (isEnabled) background = hoverBgColor
+                                        if (isEnabled) background = palette.hoverBg
                                     }
 
                                     override fun mouseExited(e: MouseEvent) {
-                                        background = bgColor
+                                        background = palette.bg
                                     }
                                 },
                             )

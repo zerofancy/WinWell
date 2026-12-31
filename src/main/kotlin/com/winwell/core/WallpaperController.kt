@@ -4,6 +4,7 @@ import com.winwell.config.AppConfig
 import com.winwell.config.ConfigStore
 import com.winwell.config.MultiMonitorMode
 import com.winwell.config.RenderParams
+import com.winwell.config.ThemeMode
 import com.winwell.platform.DesktopPlatform
 import com.winwell.render.WallpaperRenderer
 import com.winwell.win32.DesktopWallpaperService
@@ -229,6 +230,12 @@ class WallpaperController(
         if (current.multiMonitorMode == mode) return
         persistConfig(current.copy(multiMonitorMode = mode))
         nextWallpaper()
+    }
+
+    fun setThemeMode(mode: ThemeMode) {
+        val current = _state.value.config
+        if (current.themeMode == mode) return
+        persistConfig(current.copy(themeMode = mode))
     }
 
     fun updateRenderParams(params: RenderParams, applyImmediately: Boolean = false) {

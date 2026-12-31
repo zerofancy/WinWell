@@ -9,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.window.ApplicationScope
+import com.winwell.config.ThemeMode
 import com.winwell.core.AppLogger
 import com.winwell.core.WinWellState
 import com.winwell.linux.LinuxStatusNotifierTray
@@ -62,6 +63,11 @@ fun ApplicationScope.WinWellTray(
 
     fun showMenu(anchorPoint: Point? = null) {
         val s = latestState
+        val darkTheme = when (s.config.themeMode) {
+            ThemeMode.DARK -> true
+            ThemeMode.LIGHT -> false
+            ThemeMode.SYSTEM -> DesktopPlatform.isSystemDarkTheme()
+        }
         DesktopPlatform.showTrayPopupMenu(
             entries = listOf(
                 TrayMenuEntry.Action(
@@ -100,6 +106,7 @@ fun ApplicationScope.WinWellTray(
                 ),
             ),
             anchorPoint = anchorPoint,
+            darkTheme = darkTheme,
         )
     }
 

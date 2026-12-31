@@ -12,6 +12,18 @@ enum class MultiMonitorMode {
 }
 
 @Serializable
+enum class ThemeMode {
+    /** Follow the operating system's light/dark theme automatically. */
+    SYSTEM,
+
+    /** Always use the light theme. */
+    LIGHT,
+
+    /** Always use the dark theme. */
+    DARK,
+}
+
+@Serializable
 data class RenderParams(
     /** Gaussian blur strength for the scaled-up background layer (in full-res pixels, 0..120). */
     val blurSigma: Float = 45f,
@@ -46,6 +58,7 @@ data class AppConfig(
     val autoSwitchEnabled: Boolean = true,
     val launchAtStartup: Boolean = false,
     val multiMonitorMode: MultiMonitorMode = MultiMonitorMode.INDEPENDENT,
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val renderParams: RenderParams = RenderParams(),
 ) {
     fun sanitized(): AppConfig = copy(

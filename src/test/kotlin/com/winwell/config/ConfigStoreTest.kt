@@ -18,6 +18,7 @@ class ConfigStoreTest {
                 includeSubfolders = false,
                 intervalMinutes = 0, // should clamp to 1
                 multiMonitorMode = MultiMonitorMode.SYNCHRONIZED,
+                themeMode = ThemeMode.LIGHT,
                 renderParams = RenderParams(
                     blurSigma = 500f, // should clamp to 120
                     backgroundDarken = -0.5f, // should clamp to 0
@@ -30,8 +31,27 @@ class ConfigStoreTest {
             assertEquals(false, loaded.includeSubfolders)
             assertEquals(1, loaded.intervalMinutes)
             assertEquals(MultiMonitorMode.SYNCHRONIZED, loaded.multiMonitorMode)
+            assertEquals(ThemeMode.LIGHT, loaded.themeMode)
             assertEquals(120f, loaded.renderParams.blurSigma)
             assertEquals(0f, loaded.renderParams.backgroundDarken)
+        } finally {
+            tempDir.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `legacy config without themeMode defaults to SYSTEM`() {
+        val tempDir = Files.createTempDirectory("winwell-config-legacy-theme")
+        try {
+            val store = ConfigStore(tempDir)
+            Files.writeString(
+                store.configFile,
+                """{"folders":["/pics"],"intervalMinutes":30}""",
+            )
+            val loaded = store.load()
+            assertEquals(listOf("/pics"), loaded.folders)
+            assertEquals(30, loaded.intervalMinutes)
+            assertEquals(ThemeMode.SYSTEM, loaded.themeMode)
         } finally {
             tempDir.toFile().deleteRecursively()
         }

@@ -1,5 +1,6 @@
 package com.winwell.win32
 
+import com.sun.jna.Native
 import com.sun.jna.Pointer
 import com.sun.jna.WString
 import com.sun.jna.platform.win32.Advapi32Util
@@ -7,11 +8,16 @@ import com.sun.jna.platform.win32.COM.COMUtils
 import com.sun.jna.platform.win32.COM.Unknown
 import com.sun.jna.platform.win32.Guid
 import com.sun.jna.platform.win32.Ole32
+import com.sun.jna.platform.win32.User32
 import com.sun.jna.platform.win32.WTypes
+import com.sun.jna.platform.win32.WinDef
 import com.sun.jna.platform.win32.WinNT
 import com.sun.jna.platform.win32.WinReg
+import com.sun.jna.platform.win32.WinUser
 import com.sun.jna.ptr.IntByReference
 import com.sun.jna.ptr.PointerByReference
+import com.sun.jna.win32.StdCallLibrary
+import java.awt.Window
 import java.io.Closeable
 import java.nio.channels.FileChannel
 import java.nio.channels.FileLock
@@ -24,7 +30,24 @@ import javax.swing.UIManager
 
 object WindowsPlatform {
     private const val RUN_KEY = "Software\\Microsoft\\Windows\\CurrentVersion\\Run"
+    private const val PERSONALIZE_KEY = "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize"
+    private const val APPS_USE_LIGHT_THEME = "AppsUseLightTheme"
     private const val APP_NAME = "WinWell"
+    private const val DWMWA_USE_IMMERSIVE_DARK_MODE = 20
+    private const val DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1 = 19
+
+    private interface Dwmapi : StdCallLibrary {
+        fun DwmSetWindowAttribute(
+            hwnd: WinDef.HWND,
+            dwAttribute: Int,
+            pvAttribute: Pointer,
+            cbAttribute: Int,
+        ): WinNT.HRESULT
+
+        companion object {
+            val INSTANCE: Dwmapi by lazy { Native.load("dwmapi", Dwmapi::class.java) }
+        }
+    }
 
     private val CLSID_FILE_OPEN_DIALOG = Guid.CLSID("{DC1C5A9C-E88A-4dde-A5A1-60F82A20AEF7}")
     private val IID_IFILE_OPEN_DIALOG = Guid.IID("{d57c7288-d4ad-4768-be02-9d969532d960}")
@@ -50,6 +73,51 @@ object WindowsPlatform {
     fun isStartupEnabled(): Boolean = runCatching {
         Advapi32Util.registryValueExists(WinReg.HKEY_CURRENT_USER, RUN_KEY, APP_NAME)
     }.getOrDefault(false)
+
+    /**
+     * Reads Windows 10/11 AppsUseLightTheme registry DWORD (0 = dark, 1 = light).
+     */
+    fun isSystemDarkTheme(): Boolean? = runCatching {
+        if (!Advapi32Util.registryValueExists(WinReg.HKEY_CURRENT_USER, PERSONALIZE_KEY, APPS_USE_LIGHT_THEME)) {
+            return@runCatching null
+        }
+        Advapi32Util.registryGetIntValue(WinReg.HKEY_CURRENT_USER, PERSONALIZE_KEY, APPS_USE_LIGHT_THEME) == 0
+    }.getOrNull()
+
+    /**
+     * Syncs the native Windows 10/11 window title bar dark/light chrome with the active app theme.
+     */
+    fun applyWindowTitleBarTheme(window: Window, dark: Boolean) {
+        if (!window.isDisplayable) return
+        runCatching {
+            val hwndPtr = Native.getWindowPointer(window) ?: return
+            val hwnd = WinDef.HWND(hwndPtr)
+            val flag = IntByReference(if (dark) 1 else 0)
+            val hr = Dwmapi.INSTANCE.DwmSetWindowAttribute(
+                hwnd,
+                DWMWA_USE_IMMERSIVE_DARK_MODE,
+                flag.pointer,
+                4,
+            )
+            if (COMUtils.FAILED(hr)) {
+                Dwmapi.INSTANCE.DwmSetWindowAttribute(
+                    hwnd,
+                    DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1,
+                    flag.pointer,
+                    4,
+                )
+            }
+            User32.INSTANCE.SetWindowPos(
+                hwnd,
+                null,
+                0,
+                0,
+                0,
+                0,
+                WinUser.SWP_NOMOVE or WinUser.SWP_NOSIZE or WinUser.SWP_NOZORDER or WinUser.SWP_NOACTIVATE or WinUser.SWP_FRAMECHANGED,
+            )
+        }
+    }
 
     /**
      * Enables or disables Windows startup registration under HKCU\...\Run.

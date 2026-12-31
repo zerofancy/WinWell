@@ -2,15 +2,20 @@ package com.winwell.platform
 
 import com.winwell.linux.LinuxDesktopWallpaperService
 import com.winwell.linux.LinuxPlatform
+import com.winwell.linux.LinuxSystemTheme
 import com.winwell.linux.LinuxTrayMenu
+import com.winwell.linux.LinuxWindowTheme
 import com.winwell.linux.resolveSessionBusPath
 import com.winwell.win32.DesktopWallpaperService
 import com.winwell.win32.TrayMenuEntry
 import com.winwell.win32.WindowsDesktopWallpaperService
 import com.winwell.win32.WindowsNativeMenu
 import com.winwell.win32.WindowsPlatform
+import org.jetbrains.skiko.SystemTheme as SkikoSystemTheme
+import org.jetbrains.skiko.currentSystemTheme
 import java.awt.Point
 import java.awt.SystemTray
+import java.awt.Window
 import java.nio.file.Path
 
 object DesktopPlatform {
@@ -70,10 +75,38 @@ object DesktopPlatform {
         }
     }
 
-    fun showTrayPopupMenu(entries: List<TrayMenuEntry>, anchorPoint: Point? = null) {
+    fun showTrayPopupMenu(
+        entries: List<TrayMenuEntry>,
+        anchorPoint: Point? = null,
+        darkTheme: Boolean = isSystemDarkTheme(),
+    ) {
         when {
             OperatingSystem.isWindows -> WindowsNativeMenu.showPopupMenu(entries)
-            else -> LinuxTrayMenu.showPopupMenu(entries, anchorPoint)
+            else -> LinuxTrayMenu.showPopupMenu(entries, anchorPoint, darkTheme)
+        }
+    }
+
+    fun isSystemDarkTheme(): Boolean {
+        val skikoTheme = runCatching { currentSystemTheme }.getOrDefault(SkikoSystemTheme.UNKNOWN)
+        return when (skikoTheme) {
+            SkikoSystemTheme.DARK -> true
+            SkikoSystemTheme.LIGHT -> false
+            SkikoSystemTheme.UNKNOWN -> detectOsDarkThemeFallback() ?: false
+        }
+    }
+
+    private fun detectOsDarkThemeFallback(): Boolean? {
+        return when {
+            OperatingSystem.isWindows -> WindowsPlatform.isSystemDarkTheme()
+            OperatingSystem.isLinux -> LinuxSystemTheme.detectDarkTheme()
+            else -> null
+        }
+    }
+
+    fun applyWindowTheme(window: Window, darkTheme: Boolean) {
+        when {
+            OperatingSystem.isWindows -> WindowsPlatform.applyWindowTitleBarTheme(window, darkTheme)
+            OperatingSystem.isLinux -> LinuxWindowTheme.applyWindowTheme(window, darkTheme)
         }
     }
 }
