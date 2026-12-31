@@ -146,13 +146,17 @@ class LinuxDesktopSupportTest {
 
     @Test
     fun `builds KDE Plasma script with escaped URIs and screen coordinates`() {
+        val pathA = Paths.get("/tmp/my wall/a.png")
+        val pathB = Paths.get("/tmp/my wall/b.png")
         val assignments = listOf(
-            MonitorInfo("DisplayPort-0", 0, 0, 0, 3840, 2160) to Paths.get("/tmp/my wall/a.png"),
-            MonitorInfo("HDMI-A-0", 1, 3840, 0, 1920, 1080) to Paths.get("/tmp/my wall/b.png"),
+            MonitorInfo("DisplayPort-0", 0, 0, 0, 3840, 2160) to pathA,
+            MonitorInfo("HDMI-A-0", 1, 3840, 0, 1920, 1080) to pathB,
         )
         val script = LinuxDesktopWallpaperService.buildKdePlasmaScript(assignments)
-        assertTrue(script.contains("file:///tmp/my%20wall/a.png"))
-        assertTrue(script.contains("file:///tmp/my%20wall/b.png"))
+        assertTrue(script.contains(pathA.toAbsolutePath().toUri().toASCIIString()))
+        assertTrue(script.contains(pathB.toAbsolutePath().toUri().toASCIIString()))
+        assertTrue(script.contains("my%20wall/a.png"))
+        assertTrue(script.contains("my%20wall/b.png"))
         assertTrue(script.contains("org.kde.image"))
         assertTrue(script.contains("FillMode"))
     }
