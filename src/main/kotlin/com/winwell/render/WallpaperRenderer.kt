@@ -1,5 +1,6 @@
 package com.winwell.render
 
+import com.winwell.config.BackgroundStyle
 import com.winwell.config.RenderParams
 import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.ClipMode
@@ -86,11 +87,11 @@ object WallpaperRenderer {
             val canvas = surf.canvas
             canvas.clear(Color.BLACK)
 
-            val skipBlur = aspectDiff <= p.skipBlurThreshold &&
+            val fullBleedForeground = aspectDiff <= p.skipBlurThreshold &&
                 p.foregroundPaddingPercent <= 0.01f &&
                 p.foregroundCornerRadius <= 0.5f
 
-            if (skipBlur) {
+            if (fullBleedForeground) {
                 val coverSrc = computeCoverSourceRect(srcW, srcH, dstAspect)
                 canvas.drawImageRect(
                     source,
@@ -104,6 +105,26 @@ object WallpaperRenderer {
                 // Reference scale relative to 1080p so 4K, 1080p, and preview canvases look visually consistent.
                 val resScale = min(dstW, dstH) / 1080f
 
+                drawBackground(canvas, source, targetWidth, targetHeight, p, resScale)
+                drawForeground(canvas, source, srcW, srcH, targetWidth, targetHeight, p, resScale)
+            }
+
+            surf.makeImageSnapshot()
+        }
+    }
+
+    private fun drawBackground(
+        canvas: org.jetbrains.skia.Canvas,
+        source: Image,
+        targetWidth: Int,
+        targetHeight: Int,
+        p: RenderParams,
+        resScale: Float,
+    ) {
+        val dstW = targetWidth.toFloat()
+        val dstH = targetHeight.toFloat()
+        when (p.backgroundStyle) {
+            BackgroundStyle.BLURRED_PHOTO -> {
                 // 1. Background layer: cover crop + downsampled Gaussian blur + upsample
                 drawBlurredBackground(canvas, source, targetWidth, targetHeight, p.blurSigma * resScale)
 
@@ -114,80 +135,100 @@ object WallpaperRenderer {
                         canvas.drawRect(Rect.makeWH(dstW, dstH), darkenPaint)
                     }
                 }
-
-                // 3. Foreground layer: aspect-fit centered with optional padding, drop shadow, and corner radius
-                val padPx = min(dstW, dstH) * (p.foregroundPaddingPercent / 100f)
-                val availW = (dstW - padPx * 2f).coerceAtLeast(1f)
-                val availH = (dstH - padPx * 2f).coerceAtLeast(1f)
-                val fitScale = min(availW / srcW, availH / srcH)
-                val fgW = srcW * fitScale
-                val fgH = srcH * fitScale
-                val fgLeft = (dstW - fgW) / 2f
-                val fgTop = (dstH - fgH) / 2f
-                val fgRect = Rect.makeXYWH(fgLeft, fgTop, fgW, fgH)
-                val cornerRadius = (p.foregroundCornerRadius * resScale).coerceAtMost(min(fgW, fgH) / 2f)
-
-                if (p.enableDropShadow && p.shadowOpacity > 0.01f) {
-                    val shadowBlur = (26f * resScale).coerceAtLeast(2f)
-                    val shadowOffsetY = 6f * resScale
-                    val shadowRect = Rect.makeXYWH(fgLeft, fgTop + shadowOffsetY, fgW, fgH)
-                    Paint().use { shadowPaint ->
-                        shadowPaint.isAntiAlias = true
-                        shadowPaint.color = Color.makeARGB(
-                            (p.shadowOpacity * 255f).roundToInt().coerceIn(0, 255),
-                            0,
-                            0,
-                            0,
-                        )
-                        ImageFilter.makeBlur(shadowBlur, shadowBlur, FilterTileMode.DECAL).use { blurFilter ->
-                            shadowPaint.imageFilter = blurFilter
-                            if (cornerRadius > 0.5f) {
-                                canvas.drawRRect(
-                                    RRect.makeXYWH(
-                                        shadowRect.left,
-                                        shadowRect.top,
-                                        shadowRect.width,
-                                        shadowRect.height,
-                                        cornerRadius,
-                                    ),
-                                    shadowPaint,
-                                )
-                            } else {
-                                canvas.drawRect(shadowRect, shadowPaint)
-                            }
-                        }
-                    }
-                }
-
-                if (cornerRadius > 0.5f) {
-                    canvas.save()
-                    canvas.clipRRect(
-                        RRect.makeXYWH(fgLeft, fgTop, fgW, fgH, cornerRadius),
-                        ClipMode.INTERSECT,
-                        true,
-                    )
-                    canvas.drawImageRect(
-                        source,
-                        Rect.makeWH(srcW, srcH),
-                        fgRect,
-                        SamplingMode.MITCHELL,
-                        null,
-                        true,
-                    )
-                    canvas.restore()
-                } else {
-                    canvas.drawImageRect(
-                        source,
-                        Rect.makeWH(srcW, srcH),
-                        fgRect,
-                        SamplingMode.MITCHELL,
-                        null,
-                        true,
-                    )
-                }
             }
 
-            surf.makeImageSnapshot()
+            BackgroundStyle.LOW_POLY -> {
+                BackgroundEffects.drawLowPoly(
+                    canvas,
+                    targetWidth,
+                    targetHeight,
+                    BackgroundEffects.paletteFor(source),
+                )
+            }
+        }
+    }
+
+    private fun drawForeground(
+        canvas: org.jetbrains.skia.Canvas,
+        source: Image,
+        srcW: Float,
+        srcH: Float,
+        targetWidth: Int,
+        targetHeight: Int,
+        p: RenderParams,
+        resScale: Float,
+    ) {
+        val dstW = targetWidth.toFloat()
+        val dstH = targetHeight.toFloat()
+        // Foreground layer: aspect-fit centered with optional padding, drop shadow, and corner radius
+        val padPx = min(dstW, dstH) * (p.foregroundPaddingPercent / 100f)
+        val availW = (dstW - padPx * 2f).coerceAtLeast(1f)
+        val availH = (dstH - padPx * 2f).coerceAtLeast(1f)
+        val fitScale = min(availW / srcW, availH / srcH)
+        val fgW = srcW * fitScale
+        val fgH = srcH * fitScale
+        val fgLeft = (dstW - fgW) / 2f
+        val fgTop = (dstH - fgH) / 2f
+        val fgRect = Rect.makeXYWH(fgLeft, fgTop, fgW, fgH)
+        val cornerRadius = (p.foregroundCornerRadius * resScale).coerceAtMost(min(fgW, fgH) / 2f)
+
+        if (p.enableDropShadow && p.shadowOpacity > 0.01f) {
+            val shadowBlur = (26f * resScale).coerceAtLeast(2f)
+            val shadowOffsetY = 6f * resScale
+            val shadowRect = Rect.makeXYWH(fgLeft, fgTop + shadowOffsetY, fgW, fgH)
+            Paint().use { shadowPaint ->
+                shadowPaint.isAntiAlias = true
+                shadowPaint.color = Color.makeARGB(
+                    (p.shadowOpacity * 255f).roundToInt().coerceIn(0, 255),
+                    0,
+                    0,
+                    0,
+                )
+                ImageFilter.makeBlur(shadowBlur, shadowBlur, FilterTileMode.DECAL).use { blurFilter ->
+                    shadowPaint.imageFilter = blurFilter
+                    if (cornerRadius > 0.5f) {
+                        canvas.drawRRect(
+                            RRect.makeXYWH(
+                                shadowRect.left,
+                                shadowRect.top,
+                                shadowRect.width,
+                                shadowRect.height,
+                                cornerRadius,
+                            ),
+                            shadowPaint,
+                        )
+                    } else {
+                        canvas.drawRect(shadowRect, shadowPaint)
+                    }
+                }
+            }
+        }
+
+        if (cornerRadius > 0.5f) {
+            canvas.save()
+            canvas.clipRRect(
+                RRect.makeXYWH(fgLeft, fgTop, fgW, fgH, cornerRadius),
+                ClipMode.INTERSECT,
+                true,
+            )
+            canvas.drawImageRect(
+                source,
+                Rect.makeWH(srcW, srcH),
+                fgRect,
+                SamplingMode.MITCHELL,
+                null,
+                true,
+            )
+            canvas.restore()
+        } else {
+            canvas.drawImageRect(
+                source,
+                Rect.makeWH(srcW, srcH),
+                fgRect,
+                SamplingMode.MITCHELL,
+                null,
+                true,
+            )
         }
     }
 

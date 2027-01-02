@@ -92,7 +92,7 @@ compose.desktop {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe, TargetFormat.Deb, TargetFormat.Rpm)
             packageName = "WinWell"
             packageVersion = appVersionName
-            description = "Cross-platform random wallpaper switcher with blurred background fill"
+            description = "Cross-platform random wallpaper switcher with blurred and low-poly backgrounds"
             vendor = "WinWell"
 
             modules(

@@ -3,7 +3,9 @@
 基于 **Kotlin + Compose Multiplatform 1.13 (Desktop) + Skiko + JNA** 的跨平台（Windows / Linux 桌面）随机换壁纸工具。
 
 核心特性：
-- **原图居中 + 模糊放大铺底**：按比例完整保留原图，非标比例（如竖图、超宽图）自动使用下采样高斯模糊 + 可调压暗遮罩铺底，并支持柔和投影、四周留白与微圆角。
+- **原图居中 + 两种背景效果**：按比例完整保留原图，非标比例（如竖图、超宽图）的留白由所选背景填充，并支持柔和投影、四周留白与微圆角。背景效果参考 [AWell](https://github.com/zerofancy/awell)：
+  - **模糊铺底**（默认）：同图等比铺满 + 下采样高斯模糊 + 可调压暗遮罩。
+  - **低多边形拼贴**：按照片主色生成低多边形三角网格色块，单色照片也有轻微明暗层次。
 - **跨平台多显示器原生适配**：
   - **Windows**：原生 `IDesktopWallpaper` COM 接口，自动读取每块显示器真实物理分辨率（无视系统 DPI 缩放），支持多显示器独立/同步壁纸与原生淡入淡出动画。
   - **Linux 桌面**：自动识别桌面环境与显示器物理分辨率（`xrandr` / `kscreen-doctor` / `hyprctl` / `swaymsg`），支持 **KDE Plasma 5/6**（D-Bus 逐屏设置）、**GNOME / Ubuntu / Budgie / Cinnamon / MATE**（单屏 zoom / 多屏自动拼接 spanned 独立壁纸）、**XFCE**、**LXQt / LXDE**、**Hyprland / Sway / wlroots**（`swww` / `hyprpaper` / `swaymsg` / `swaybg`）以及通用 X11 窗口管理器（`feh` / `xwallpaper` / `nitrogen` / `hsetroot`）。

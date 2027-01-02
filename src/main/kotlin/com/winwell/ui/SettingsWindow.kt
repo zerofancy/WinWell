@@ -77,6 +77,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.rememberWindowState
+import com.winwell.config.BackgroundStyle
 import com.winwell.config.MultiMonitorMode
 import com.winwell.config.RenderParams
 import com.winwell.config.ThemeMode
@@ -445,6 +446,7 @@ private fun FoldersSection(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RenderParamsSection(
     params: RenderParams,
@@ -455,23 +457,52 @@ private fun RenderParamsSection(
 ) {
     SectionCard(
         title = "视觉合成效果",
-        subtitle = "拖动滑块可实时预览，点击「应用到桌面」立即更新",
+        subtitle = "选择背景效果并拖动滑块实时预览，点击「应用到桌面」立即更新",
     ) {
-        ParamSlider(
-            label = "背景模糊强度",
-            valueText = "${params.blurSigma.roundToInt()}",
-            value = params.blurSigma,
-            valueRange = 0f..120f,
-            onValueChange = { onChange(params.copy(blurSigma = it)) },
+        Text(
+            text = "背景效果",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            for (style in BackgroundStyle.entries) {
+                WinWellFilterChip(
+                    selected = params.backgroundStyle == style,
+                    onClick = {
+                        if (params.backgroundStyle != style) {
+                            onChange(params.copy(backgroundStyle = style))
+                        }
+                    },
+                    label = { Text(style.displayLabel()) },
+                )
+            }
+        }
+        Text(
+            text = params.backgroundStyle.description(),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
-        ParamSlider(
-            label = "背景压暗程度",
-            valueText = "${(params.backgroundDarken * 100).roundToInt()}%",
-            value = params.backgroundDarken,
-            valueRange = 0f..0.75f,
-            onValueChange = { onChange(params.copy(backgroundDarken = it)) },
-        )
+        if (params.backgroundStyle == BackgroundStyle.BLURRED_PHOTO) {
+            ParamSlider(
+                label = "背景模糊强度",
+                valueText = "${params.blurSigma.roundToInt()}",
+                value = params.blurSigma,
+                valueRange = 0f..120f,
+                onValueChange = { onChange(params.copy(blurSigma = it)) },
+            )
+
+            ParamSlider(
+                label = "背景压暗程度",
+                valueText = "${(params.backgroundDarken * 100).roundToInt()}%",
+                value = params.backgroundDarken,
+                valueRange = 0f..0.75f,
+                onValueChange = { onChange(params.copy(backgroundDarken = it)) },
+            )
+        }
 
         ParamSlider(
             label = "主图四周留白",
@@ -534,6 +565,16 @@ private fun RenderParamsSection(
             }
         }
     }
+}
+
+private fun BackgroundStyle.displayLabel(): String = when (this) {
+    BackgroundStyle.BLURRED_PHOTO -> "模糊铺底"
+    BackgroundStyle.LOW_POLY -> "低多边形拼贴"
+}
+
+private fun BackgroundStyle.description(): String = when (this) {
+    BackgroundStyle.BLURRED_PHOTO -> "同图等比铺满并高斯模糊压暗，保留原图氛围的经典铺底。"
+    BackgroundStyle.LOW_POLY -> "按照片主色生成低多边形三角形拼贴色块。"
 }
 
 @Composable

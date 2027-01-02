@@ -20,6 +20,7 @@ class ConfigStoreTest {
                 multiMonitorMode = MultiMonitorMode.SYNCHRONIZED,
                 themeMode = ThemeMode.LIGHT,
                 renderParams = RenderParams(
+                    backgroundStyle = BackgroundStyle.LOW_POLY,
                     blurSigma = 500f, // should clamp to 120
                     backgroundDarken = -0.5f, // should clamp to 0
                 ),
@@ -32,6 +33,7 @@ class ConfigStoreTest {
             assertEquals(1, loaded.intervalMinutes)
             assertEquals(MultiMonitorMode.SYNCHRONIZED, loaded.multiMonitorMode)
             assertEquals(ThemeMode.LIGHT, loaded.themeMode)
+            assertEquals(BackgroundStyle.LOW_POLY, loaded.renderParams.backgroundStyle)
             assertEquals(120f, loaded.renderParams.blurSigma)
             assertEquals(0f, loaded.renderParams.backgroundDarken)
         } finally {
@@ -65,6 +67,41 @@ class ConfigStoreTest {
             Files.writeString(store.configFile, "{ not valid json")
             val loaded = store.load()
             assertEquals(AppConfig(), loaded)
+        } finally {
+            tempDir.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `legacy config without background style defaults to blurred photo`() {
+        val tempDir = Files.createTempDirectory("winwell-config-legacy-background")
+        try {
+            val store = ConfigStore(tempDir)
+            Files.writeString(
+                store.configFile,
+                """{"folders":["/pics"],"renderParams":{"blurSigma":30}}""",
+            )
+            val loaded = store.load()
+            assertEquals(listOf("/pics"), loaded.folders)
+            assertEquals(BackgroundStyle.BLURRED_PHOTO, loaded.renderParams.backgroundStyle)
+            assertEquals(30f, loaded.renderParams.blurSigma)
+        } finally {
+            tempDir.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `unknown background style value falls back to default`() {
+        val tempDir = Files.createTempDirectory("winwell-config-unknown-background")
+        try {
+            val store = ConfigStore(tempDir)
+            Files.writeString(
+                store.configFile,
+                """{"folders":["/pics"],"renderParams":{"backgroundStyle":"hologram"}}""",
+            )
+            val loaded = store.load()
+            assertEquals(listOf("/pics"), loaded.folders)
+            assertEquals(BackgroundStyle.BLURRED_PHOTO, loaded.renderParams.backgroundStyle)
         } finally {
             tempDir.toFile().deleteRecursively()
         }

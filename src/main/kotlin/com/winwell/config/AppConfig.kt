@@ -24,10 +24,21 @@ enum class ThemeMode {
 }
 
 @Serializable
+enum class BackgroundStyle {
+    /** Same-image cover + Gaussian blur + darken overlay (the original WinWell backdrop). */
+    BLURRED_PHOTO,
+
+    /** Photo-palette low-poly triangle mosaic (AWell "low-poly collage"). */
+    LOW_POLY,
+}
+
+@Serializable
 data class RenderParams(
-    /** Gaussian blur strength for the scaled-up background layer (in full-res pixels, 0..120). */
+    /** Background effect drawn behind the centered foreground image. */
+    val backgroundStyle: BackgroundStyle = BackgroundStyle.BLURRED_PHOTO,
+    /** Gaussian blur strength for the blurred-photo background layer (in full-res pixels, 0..120). */
     val blurSigma: Float = 45f,
-    /** Black overlay opacity applied over the blurred background (0.0..0.75). */
+    /** Black overlay opacity applied over the blurred-photo background (0.0..0.75). */
     val backgroundDarken: Float = 0.22f,
     /** Optional padding around the centered foreground image as a % of the shorter monitor edge (0..12). */
     val foregroundPaddingPercent: Float = 0f,

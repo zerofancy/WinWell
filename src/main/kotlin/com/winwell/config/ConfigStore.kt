@@ -31,6 +31,9 @@ class ConfigStore(
         prettyPrint = true
         ignoreUnknownKeys = true
         encodeDefaults = true
+        // Unknown enum values (for example a background style written by a newer build)
+        // fall back to the property default instead of discarding the whole config.
+        coerceInputValues = true
     }
 
     init {
