@@ -15,8 +15,8 @@ class AppBuildInfoTest {
         assertEquals("https://zp.ntutn.top", info.updaterBaseUrl)
         assertEquals("winwell", info.updaterSoftware)
         assertEquals("msi", info.updaterPackageType)
-        assertEquals(2L, info.versionCode)
-        assertEquals("1.1.0", info.versionName)
+        assertEquals(3L, info.versionCode)
+        assertEquals("1.2.0", info.versionName)
     }
 
     @Test
