@@ -117,6 +117,10 @@ jobs:
           INPUT_NOTES: ${{ inputs.notes }}
         run: |
           TAG="${GITHUB_REF_NAME}"
+          # actions/checkout rewrites tag refs to lightweight tags pointing at the commit,
+          # which makes `%(contents)` return the commit message. Re-fetch the annotated tag
+          # object so the release notes come from the tag annotation as intended.
+          git fetch --force --no-tags origin "+refs/tags/${TAG}:refs/tags/${TAG}" || true
           NOTES="${INPUT_NOTES}"
           if [ -z "$NOTES" ]; then
             NOTES="$(git tag -l --format='%(contents)' "$TAG" | sed -e 's/[[:space:]]*$//')"
